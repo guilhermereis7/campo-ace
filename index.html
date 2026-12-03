@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b5d3b">
+<title>Campo ACE</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Campo ACE">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top"><b>Campo ACE</b> <span id="sub"></span></header>
+<main id="view"><p>Carregando…</p></main>
+<div id="mapwrap" hidden><div id="map"></div></div>
+<nav id="nav">
+  <a href="#hoje">Hoje</a>
+  <a href="#folha">Folha</a>
+  <a href="#mapa">Mapa</a>
+  <a href="#quart">Quarteirões</a>
+  <a href="#dados">Dados</a>
+</nav>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="vendor/leaflet.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
