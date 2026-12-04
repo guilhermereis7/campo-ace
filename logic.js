@@ -57,11 +57,11 @@ export function totais(linhas) {
   const q = new Set();
   for (const v of linhas) {
     if (v.quarteirao) q.add(String(v.quarteirao));
-    if (v.pend === 'R') { t.recusa++; continue; }
-    if (v.pend === 'F') { t.fechado++; continue; }
-    // shortcut: "imóveis por tipo" conta só os sem pendência; confirmar com a folha/gerência.
+    // imóveis por tipo contam todos, inclusive fechados e recusas (confirmado por Guilherme)
     if (t.tipos[v.tipo] !== undefined) t.tipos[v.tipo]++;
     t.imoveis++;
+    if (v.pend === 'R') { t.recusa++; continue; }
+    if (v.pend === 'F') { t.fechado++; continue; }
     for (const k of DEP) { t.dep[k] += n(v.dep?.[k]); t.depTotal += n(v.dep?.[k]); }
     if (inspecionado(v)) t.insp++;
     if (tratado(v)) t.trat++;

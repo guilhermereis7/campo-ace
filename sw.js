@@ -1,5 +1,5 @@
 // Troque a versão a cada publicação para forçar todos os arquivos novos.
-const V = 'campo-ace-v1';
+const V = 'campo-ace-v2';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'logic.js', 'vendor/leaflet.js', 'vendor/leaflet.css',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png'];
 

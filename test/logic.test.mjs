@@ -31,8 +31,8 @@ test('totais do verso', () => {
     { quarteirao: '13', tipo: 'R', pend: 'F', dep: { A1: 9 }, mecQtde: 9 },
     { quarteirao: '13', tipo: 'TB', pend: 'R' },
   ]);
-  assert.equal(t.imoveis, 2);
-  assert.deepEqual([t.tipos.R, t.tipos.C, t.tipos.TB], [1, 1, 0]);
+  assert.equal(t.imoveis, 4);
+  assert.deepEqual([t.tipos.R, t.tipos.C, t.tipos.TB], [2, 1, 1]);
   assert.equal(t.depTotal, 6);
   assert.equal(t.dep.A1, 0); // fechado não conta
   assert.deepEqual([t.insp, t.trat, t.mec, t.larv], [2, 2, 1, 1]);
@@ -43,4 +43,10 @@ test('totais do verso', () => {
 test('concluídos vão para a folha onde o quarteirão aparece por último', () => {
   const f = [[{ quarteirao: '1' }, { quarteirao: '2' }], [{ quarteirao: '2' }]];
   assert.deepEqual(concluidosPorFolha(f, ['1', '2', '9']), [['1'], ['2', '9']]);
+});
+
+test('verso conta todos os imóveis por tipo, inclusive fechados e recusas', () => {
+  const t = totais([{ tipo: 'R', insp: true }, { tipo: 'R', pend: 'F' }, { tipo: 'TB', pend: 'R' }]);
+  assert.deepEqual([t.tipos.R, t.tipos.TB, t.imoveis], [2, 1, 3]);
+  assert.deepEqual([t.fechado, t.recusa, t.insp], [1, 1, 1]);
 });
