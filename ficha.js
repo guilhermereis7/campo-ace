@@ -9,7 +9,7 @@ export const TIPO_NOME = { R: 'Residencial', C: 'Comércio', TB: 'Terreno baldio
 export const SIT_NOME = { I: 'Inspecionado', F: 'Fechado', R: 'Recusado' };
 // Sugestões para o campo Depósito da ficha da amostra (texto livre).
 const DEP_SUGEST = ['Garrafa', 'Pneu', 'Vaso de planta', 'Prato de vaso', 'Balde', 'Panela', 'Bacia', "Caixa d'água", 'Calha', 'Ralo', 'Lona', 'Entulho', 'Lixo', 'Bebedouro de animal', 'Bromélia'];
-const LEGENDA = {
+export const LEGENDA = {
   A1: "Caixa d'água elevada (consumo humano)", A2: 'Outros armazenamentos baixos (consumo humano)',
   B: 'Pequenos depósitos móveis', C: 'Depósitos fixos', D1: 'Pneus e materiais rodantes',
   D2: 'Lixo, sucata, entulho', E: 'Depósitos naturais (bromélias etc.)',

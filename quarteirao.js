@@ -2,6 +2,8 @@
 import { hojeISO, ordemQuart, parseQuarteiroes, cicloDaData } from './logic.js';
 import { normalizar, quarteiraoId } from './modelo.js';
 import { del } from './db.js';
+import { painel } from './registro.js';
+import { LEGENDA, TIPO_NOME } from './ficha.js'; // usados só ao desenhar (import circular seguro)
 
 export const DIFICULDADES = ['fácil', 'normal', 'difícil', 'muito difícil'];
 export const COR_SIT = { nao: '#ffd400', andamento: '#ff8c00', concluido: '#19a34a' };
@@ -122,6 +124,42 @@ export function telaRua(ctx, id, rua) {
     <a class="btn grande" href="#q/${esc(id)}">Nova rua</a>`;
 }
 
+// ---------- painel (dashboard) da aba Quarteirões ----------
+let periodo = 'ciclo';
+const PERIODOS = { hoje: 'Hoje', ciclo: 'Ciclo atual', tudo: 'Tudo' };
+const num = x => Number(x).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+const tile = (rot, val, dica = '') => `<div class="tile"${dica ? ` title="${dica}"` : ''}><span>${rot}</span><b>${val}</b></div>`;
+// Lista de barras: um tom só (verde do app), número ao lado; o nome completo aparece ao parar o dedo/mouse.
+const barras = (esc, itens) => {
+  const max = Math.max(1, ...itens.map(i => i.v));
+  return `<ul class="barras">${itens.map(i => `<li title="${esc(i.nome)}"><span>${esc(i.rot)}</span>
+    <i><em style="width:${(i.v / max) * 100}%"></em></i><b>${num(i.v)}</b></li>`).join('')}</ul>`;
+};
+
+function painelHtml(S, esc, ciclo) {
+  const hoje = hojeISO();
+  const filtro = { hoje: v => v.data === hoje, ciclo: v => S.dias[v.data]?.ciclo === ciclo, tudo: () => true }[periodo];
+  const p = painel(Object.values(S.visitas).filter(filtro), S.imoveis);
+  const ims = Object.values(S.imoveis).filter(i => !S.bairro || i.bairroId === S.bairro.id);
+  const porTipo = {};
+  for (const i of ims) porTipo[i.tipo] = (porTipo[i.tipo] || 0) + 1;
+  const croqui = Object.values(S.quarteiroes).reduce((s, q) => s + (Number(q.imoveisCroqui) || 0), 0);
+  const d = p.depositos, km = p.distanciaM >= 1000 ? `${num(p.distanciaM / 1000)} km` : `${Math.round(p.distanciaM)} m`;
+  return `<div class="seg periodo">${Object.entries(PERIODOS).map(([k, t]) => `<button type="button" data-periodo="${k}" class="${k === periodo ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <section class="bloco"><h3>Imóveis visitados</h3><div class="tiles">${tile('Visitados', num(p.visitas.total))}${tile('Inspecionados', num(p.visitas.inspecionados))}
+      ${tile('Fechados', num(p.visitas.fechados))}${tile('Recusados', num(p.visitas.recusados))}</div></section>
+    <section class="bloco"><h3>Coletas</h3><div class="tiles">${tile('Coletas', num(p.coletas.coletas))}${tile('Larvas', num(p.coletas.larvas))}
+      ${tile('Pupas', num(p.coletas.pupas))}${tile('Visitas com coleta', num(p.coletas.visitasComColeta))}${tile('Endereços com coleta', num(p.coletas.enderecosComColeta))}</div></section>
+    <section class="bloco"><h3>Imóveis do bairro</h3><div class="tiles">${tile('Cadastrados', num(ims.length))}${tile('No croqui', num(croqui))}</div>
+      ${ims.length ? barras(esc, Object.entries(porTipo).sort((a, b) => b[1] - a[1]).map(([t, v]) => ({ rot: t, nome: TIPO_NOME[t] || t, v }))) : ''}
+      <p class="nota">Total do bairro, em qualquer período.</p></section>
+    <section class="bloco"><h3>Depósitos</h3><div class="tiles">${tile('Inspecionados', num(d.inspecionados))}${tile('Eliminados', num(d.eliminados))}
+      ${tile('Tratamento mecânico', num(d.mecanico))}${tile('Com larvicida', num(d.larvicida))}${tile('Larvicida (g)', num(d.gramas))}</div>
+      ${barras(esc, Object.entries(d.porTipo).map(([k, v]) => ({ rot: k, nome: LEGENDA[k], v })))}</section>
+    <section class="bloco"><h3>Distância percorrida</h3><div class="tiles">${tile('Caminhado (estimado)', km)}</div>
+      <p class="nota">Linha reta entre os imóveis visitados em cada dia, na ordem das visitas; só os com posição de GPS ou marcada à mão.</p></section>`;
+}
+
 export function telaQuarteiroes(ctx) {
   const { S, view, esc, br, salvar, toast } = ctx;
   const ciclo = cicloAtual(S);
@@ -129,7 +167,8 @@ export function telaQuarteiroes(ctx) {
   const qs = Object.values(S.quarteiroes).sort((a, b) => ordemQuart(a.num, b.num));
   const sits = qs.map(q => ix.situacao(q.id, ciclo));
   const nc = sits.filter(s => s === 'concluido').length;
-  view.innerHTML = `<h2>Quarteirões${ciclo ? ` · ciclo ${esc(ciclo)}` : ''}</h2>
+  view.innerHTML = `<h2>Painel</h2>${painelHtml(S, esc, ciclo)}
+    <h2>Quarteirões${ciclo ? ` · ciclo ${esc(ciclo)}` : ''}</h2>
     ${ciclo ? `<p>${nc}/${qs.length} concluídos</p>` : '<p class="nota">Comece o dia na aba Hoje para acompanhar o ciclo.</p>'}
     <ul class="qs">${qs.map((q, i) => {
       const sit = S.situacoes[`${ciclo}|${q.id}`];
@@ -143,6 +182,7 @@ export function telaQuarteiroes(ctx) {
     }).join('') || '<li class="nota">Nenhum quarteirão. Carregue o bairro na aba Dados.</li>'}</ul>
     ${S.bairro ? `<form id="addq" class="card"><h3>+ Quarteirão sem contorno</h3>
       <label>Números (ex.: 80 81 90-92) <input name="nums" required></label><button class="prim">Adicionar</button></form>` : ''}`;
+  view.querySelectorAll('[data-periodo]').forEach(b => b.addEventListener('click', () => { periodo = b.dataset.periodo; telaQuarteiroes(ctx); }));
   view.querySelectorAll('[data-conc]').forEach(b => b.addEventListener('click', async () => {
     const qid = b.dataset.conc, key = `${ciclo}|${qid}`;
     await salvar('situacoes', { key, ciclo, quarteiraoId: qid, concluidoEm: S.situacoes[key]?.concluidoEm ? null : hojeISO() });

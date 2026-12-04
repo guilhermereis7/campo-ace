@@ -165,3 +165,35 @@ export function fichasAmostras(visitas, { imoveis, quarteiroes, bairros }) {
     });
   }).sort((a, b) => a.numero - b.numero);
 }
+
+// Distância em metros entre dois pontos [lat, lng] (haversine).
+const metros = (a, b) => {
+  const r = Math.PI / 180, dLa = (b[0] - a[0]) * r, dLo = (b[1] - a[1]) * r;
+  const h = Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLo / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.sqrt(h));
+};
+
+// Painel da aba Quarteirões: produção do próprio agente (sem visitas de colegas) nas visitas dadas.
+// Distância: em cada dia, linha reta entre os imóveis visitados em ordem, só os com posição real (GPS ou marcada à mão).
+export function painel(visitas, imoveis) {
+  const vs = visitas.filter(v => !v.deOutro), insp = vs.filter(v => v.situacao === 'I');
+  const info = vs.flatMap(v => (v.amostras || []).map(a => v.amostraInfo?.[a] || {}));
+  const porTipo = Object.fromEntries(['A1', 'A2', 'B', 'C', 'D1', 'D2', 'E'].map(k => [k, insp.reduce((s, v) => s + n(v.dep?.[k]), 0)]));
+  const dias = {};
+  for (const v of [...vs].sort((a, b) => n(a.criado) - n(b.criado))) {
+    const im = imoveis[v.imovelId];
+    if (im?.lat != null && !im.posEst) (dias[v.data] ??= []).push([im.lat, im.lng]);
+  }
+  const distanciaM = Object.values(dias).reduce((s, ps) => s + ps.slice(1).reduce((t, p, i) => t + metros(ps[i], p), 0), 0);
+  return {
+    visitas: { total: vs.length, inspecionados: insp.filter(v => v.insp !== false).length,
+      fechados: vs.filter(v => v.situacao === 'F').length, recusados: vs.filter(v => v.situacao === 'R').length },
+    coletas: { coletas: info.length, larvas: info.reduce((s, a) => s + n(a.larvas), 0), pupas: info.reduce((s, a) => s + n(a.pupas), 0),
+      visitasComColeta: vs.filter(v => v.amostras?.length).length,
+      enderecosComColeta: new Set(vs.filter(v => v.amostras?.length).map(v => v.imovelId)).size },
+    depositos: { porTipo, inspecionados: Object.values(porTipo).reduce((a, b) => a + b, 0), eliminados: insp.reduce((s, v) => s + n(v.elim), 0),
+      mecanico: insp.reduce((s, v) => s + (v.mec ? n(v.mecQtde) : 0), 0), larvicida: insp.reduce((s, v) => s + (v.larv ? n(v.larvQtde) : 0), 0),
+      gramas: insp.reduce((s, v) => s + (v.larv ? n(v.larvGramas) : 0), 0) },
+    distanciaM,
+  };
+}

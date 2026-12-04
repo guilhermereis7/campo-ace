@@ -131,3 +131,23 @@ test('fichas das amostras: uma por amostra, na ordem do número, com os dados do
     rua: 'Rua Travessão', tipo: 'R', deposito: 'garrafa', codigo: 'B', larvas: 3, pupas: 1, agente: 'Ana', data: '2026-12-04', obs: '' });
   assert.equal(f[1].codigo, ''); assert.equal(f[1].larvas, 0); // amostra ainda sem ficha preenchida
 });
+
+test('painel: visitas, coletas, depósitos, tratamentos e distância entre imóveis visitados', async () => {
+  const { painel } = await import('../registro.js');
+  const M = 1 / 111320; // ~1 m em graus perto do equador
+  const ims = { a: { id: 'a', lat: 0, lng: 0 }, b: { id: 'b', lat: 0, lng: 100 * M }, c: { id: 'c', lat: 0, lng: 300 * M, posEst: true } };
+  const vs = [
+    { imovelId: 'a', data: 'd1', criado: 1, situacao: 'I', dep: { A1: 2, B: 1 }, elim: 1, mec: true, mecQtde: 2, larv: true, larvQtde: 1, larvGramas: 1.5,
+      amostras: [7, 8], amostraInfo: { 7: { larvas: 3, pupas: 1 }, 8: { larvas: 2 } } },
+    { imovelId: 'b', data: 'd1', criado: 2, situacao: 'F', dep: { B: 5 }, mec: true, mecQtde: 9 }, // fechado: depósitos não contam
+    { imovelId: 'c', data: 'd1', criado: 3, situacao: 'R' },
+    { imovelId: 'a', data: 'd2', criado: 4, situacao: 'I', insp: false, dep: { E: 1 }, amostras: [9] },
+    { imovelId: 'b', data: 'd2', criado: 5, situacao: 'I', mec: false, mecQtde: 4 }, // mecânico desmarcado: quantidade não conta
+    { imovelId: 'b', data: 'd2', criado: 6, situacao: 'I', deOutro: true, amostras: [1] }];
+  const p = painel(vs, ims);
+  assert.deepEqual(p.visitas, { total: 5, inspecionados: 2, fechados: 1, recusados: 1 });
+  assert.deepEqual(p.coletas, { coletas: 3, larvas: 5, pupas: 1, visitasComColeta: 2, enderecosComColeta: 1 });
+  assert.deepEqual(p.depositos.porTipo, { A1: 2, A2: 0, B: 1, C: 0, D1: 0, D2: 0, E: 1 });
+  assert.deepEqual([p.depositos.inspecionados, p.depositos.eliminados, p.depositos.mecanico, p.depositos.larvicida, p.depositos.gramas], [4, 1, 2, 1, 1.5]);
+  assert.ok(Math.abs(p.distanciaM - 200) < 1); // d1: a→b (100 m; c é estimado); d2: a→b (100 m)
+});
