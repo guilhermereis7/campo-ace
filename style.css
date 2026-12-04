@@ -116,7 +116,7 @@ nav#nav a.on { background: var(--verde); color: #fff; }
 .seg.sit button[data-sit=R] { border-color: #c00000; color: #b00000; }
 .seg.sit button.on[data-sit=I] { background: var(--verde); border-color: var(--verde); color: #fff; }
 .sub { margin-left: 18px; padding-left: 10px; border-left: 3px solid var(--suave); }
-.motivos { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.motivos { display: flex; flex-direction: column; }
 textarea { display: block; width: 100%; font: inherit; padding: 10px; border: 2px solid var(--borda); border-radius: 8px; margin-top: 4px; }
 .sugest button { display: block; width: 100%; text-align: left; margin-top: 4px; min-height: 48px; }
 .ruas { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
@@ -129,3 +129,5 @@ textarea { display: block; width: 100%; font: inherit; padding: 10px; border: 2p
 .vert { background: #fff; border: 4px solid #1a56db; border-radius: 50%; box-sizing: border-box; }
 .meio { background: #1a56db; border: 2px solid #fff; border-radius: 50%; opacity: .8; box-sizing: border-box; }
 .barra.edicao p { margin: 0 0 8px; font-size: 16px; }
+.seg.notas button { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px 2px; line-height: 1.1; }
+.seg.notas button small { font-size: 11px; font-weight: 500; margin-top: 2px; }

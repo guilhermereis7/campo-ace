@@ -12,7 +12,15 @@ const LEGENDA = {
   B: 'Pequenos depósitos móveis', C: 'Depósitos fixos', D1: 'Pneus e materiais rodantes',
   D2: 'Lixo, sucata, entulho', E: 'Depósitos naturais (bromélias etc.)',
 };
-const MOTIVOS = ['íngreme', 'cachorro', 'perigoso', 'outro'];
+// Marcadores do endereço (viram ícones com legenda na etapa de design).
+export const FLAGS = { cachorro: 'Cachorro', ingreme: 'Terreno acidentado / íngreme', focos: 'Imóvel propenso a focos', outro: 'Outro' };
+const NOTAS = {
+  limpeza: ['muito ruim', 'ruim', 'normal', 'bom', 'excelente'],
+  seguranca: ['muito perigoso', 'perigoso', 'atenção', 'normal', 'tranquilo'],
+  moradores: ['difícil', 'complicado', 'normal', 'gente boa', 'receptivos'],
+};
+// marcadores da versão anterior (segMotivos): "perigoso" fica de fora, a nota de segurança cobre
+const flagsDe = im => im.flags ?? (im.segMotivos || []).map(m => ({ 'íngreme': 'ingreme', cachorro: 'cachorro', outro: 'outro' })[m]).filter(Boolean);
 const n = x => Number(x) || 0;
 const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const virgula = g => String(g).replace('.', ',');
@@ -44,8 +52,8 @@ const cnt = (k, rotulo, val) => `<div class="cnt"><span>${rotulo}</span>
   <button type="button" data-k="${k}" data-d="-1" aria-label="menos ${rotulo}">−</button>
   <output data-o="${k}">${n(val)}</output>
   <button type="button" data-k="${k}" data-d="1" aria-label="mais ${rotulo}">+</button></div>`;
-const nota = (nome, val) => `<div class="seg" data-seg="${nome}">${[1, 2, 3, 4, 5].map(i =>
-  `<button type="button" data-v="${i}" class="${i === val ? 'on' : ''}">${i}</button>`).join('')}</div>`;
+const nota = (nome, val) => `<div class="seg notas" data-seg="${nome}">${NOTAS[nome].map((txt, k) =>
+  `<button type="button" data-v="${k + 1}" class="${k + 1 === val ? 'on' : ''}">${k + 1}<small>${txt}</small></button>`).join('')}</div>`;
 
 export function telaFicha(ctx, modo, id) {
   const { S, view, ir, toast, esc, br, salvar } = ctx;
@@ -54,7 +62,7 @@ export function telaFicha(ctx, modo, id) {
     const qn = S.quarteiroes[id];
     if (!qn) return ir('#mapa');
     im = { id: null, bairroId: qn.bairroId, quarteiraoId: qn.id, rua: ruaAtual(qn.id), numero: '', seq: '', compl: '', tipo: 'R',
-      lat: null, lng: null, acc: null, seguranca: null, segMotivos: [], moradores: null, obs: '', criado: null };
+      lat: null, lng: null, acc: null, seguranca: null, flags: [], flagOutro: "", moradores: null, obs: "", criado: null };
   } else if (modo === 'visita') im = S.imoveis[id];
   else { orig = S.visitas[id]; im = orig && S.imoveis[orig.imovelId]; }
   const q = im && S.quarteiroes[im.quarteiraoId];
@@ -96,24 +104,25 @@ export function telaFicha(ctx, modo, id) {
         <output id="amQt">0</output>
         <button type="button" id="amMais" aria-label="acrescentar amostra">+</button></div>
       <p class="nota" id="amInfo"></p>
+      <p class="rot">Depósitos eliminados</p>
+      ${cnt('elim', 'Quantidade', v.elim)}
       <p class="rot">Tratamento</p>
-      ${cnt('elim', 'Eliminados', v.elim)}
-      <label class="chk"><input type="checkbox" id="trat" ${v.tratado ? 'checked' : ''}> Imóvel tratado</label>
-      <div id="tratbox" class="sub" ${v.tratado ? '' : 'hidden'}>
-        <label class="chk"><input type="checkbox" id="mec" ${v.mec ? 'checked' : ''}> Mecânico</label>
-        <div id="mecbox" ${v.mec ? '' : 'hidden'}>${cnt('mecQtde', 'Dep. tratados', v.mecQtde)}</div>
-        <label class="chk"><input type="checkbox" id="larv" ${v.larv ? 'checked' : ''}> Larvicida</label>
-        <div id="larvbox" ${v.larv ? '' : 'hidden'}>${cnt('larvQtde', 'Dep. tratados', v.larvQtde)}
-          <div class="cnt"><span>Gramas</span>
-            <button type="button" data-g="-1" aria-label="menos meio grama">−</button>
-            <output id="gTxt">${virgula(n(v.larvGramas))}</output>
-            <button type="button" data-g="1" aria-label="mais meio grama">+</button></div></div>
-      </div>
-      <p class="rot">Limpeza do imóvel (1 ruim · 5 ótima)</p>${nota('limpeza', v.limpeza)}
-      <p class="rot">Segurança (1 perigoso · 5 tranquilo)</p>${nota('seguranca', im.seguranca)}
-      <div class="motivos">${MOTIVOS.map(m => `<label class="chk"><input type="checkbox" name="mot" value="${m}" ${im.segMotivos?.includes(m) ? 'checked' : ''}> ${m}</label>`).join('')}</div>
-      <p class="rot">Moradores (1 difíceis · 5 receptivos)</p>${nota('moradores', im.moradores)}
-      <label>O que foi encontrado <textarea name="achado" rows="3">${esc(v.achado)}</textarea></label>
+      <label class="chk"><input type="checkbox" id="mec" ${v.mec ? 'checked' : ''}> Tratamento mecânico</label>
+      <div id="mecbox" class="sub" ${v.mec ? '' : 'hidden'}>${cnt('mecQtde', 'Depósitos tratados', v.mecQtde)}</div>
+      <label class="chk"><input type="checkbox" id="larv" ${v.larv ? 'checked' : ''}> Tratamento com larvicida</label>
+      <div id="larvbox" class="sub" ${v.larv ? '' : 'hidden'}>${cnt('larvQtde', 'Depósitos tratados', v.larvQtde)}
+        <div class="cnt"><span>Gramas</span>
+          <button type="button" data-g="-1" aria-label="menos meio grama">−</button>
+          <output id="gTxt">${virgula(n(v.larvGramas))}</output>
+          <button type="button" data-g="1" aria-label="mais meio grama">+</button></div></div>
+      <p class="rot">Nota de limpeza</p>${nota('limpeza', v.limpeza)}
+      <p class="rot">Nota de segurança</p>${nota('seguranca', im.seguranca)}
+      <p class="rot">Nota dos moradores</p>${nota('moradores', im.moradores)}
+      <p class="rot">Marcadores do endereço</p>
+      <div class="motivos">${Object.entries(FLAGS).map(([k, txt]) =>
+        `<label class="chk"><input type="checkbox" name="flag" value="${k}" ${flagsDe(im).includes(k) ? 'checked' : ''}> ${txt}</label>`).join('')}</div>
+      <label id="flagOutroBox" ${flagsDe(im).includes('outro') ? '' : 'hidden'}>O que significa "Outro"? <input name="flagOutro" value="${esc(im.flagOutro || '')}"></label>
+      <label>Observação (opcional) <textarea name="achado" rows="3">${esc(v.achado)}</textarea></label>
       <button type="button" class="prim grande" id="salvar">Salvar</button>
     </fieldset>
     <div class="acoes">
@@ -168,7 +177,8 @@ export function telaFicha(ctx, modo, id) {
 
   const ler = () => {
     im.rua = el.rua.value.trim(); im.numero = el.numero.value.trim(); im.tipo = el.tipo.value;
-    im.segMotivos = [...form.querySelectorAll('[name=mot]:checked')].map(c => c.value);
+    im.flags = [...form.querySelectorAll('[name=flag]:checked')].map(c => c.value);
+    im.flagOutro = im.flags.includes('outro') ? el.flagOutro.value.trim() : '';
     v.achado = el.achado.value.trim();
   };
 
@@ -199,7 +209,7 @@ export function telaFicha(ctx, modo, id) {
     const visita = { ...v, id: orig?.id || novoId(), bairroId: im.bairroId, imovelId: im.id, data: dia.data,
       criado: orig?.criado || Date.now(), agente: orig?.agente ?? (S.cfg.agente || ''), atividade: orig?.atividade || dia.atividade,
       hora: orig?.hora || turno(), situacao: sit,
-      ...(insp ? { tratado: v.tratado, mec: v.tratado && v.mec, larv: v.tratado && v.larv }
+      ...(insp ? { tratado: v.mec || v.larv, mec: v.mec, larv: v.larv }
         : { dep: {}, amostras: [], elim: 0, tratado: false, mec: false, mecQtde: 0, larv: false, larvQtde: 0, larvGramas: 0, limpeza: null }) };
     await salvar('visitas', visita);
     const prox = Math.max(0, ...visita.amostras) + 1;
@@ -249,7 +259,7 @@ export function telaFicha(ctx, modo, id) {
     else if (b.id === 'amMenos') { v.amostras.pop(); amostras(); }
     else if (b.id === 'leg') $('#legenda').hidden = !$('#legenda').hidden;
     else if (b.id === 'editcad') $('#cad').hidden = false;
-    else if (b.id === 'trocarua') { $('#ruafixa').hidden = true; $('#ruacampo').hidden = false; el.rua.value = ''; el.rua.focus(); }
+    else if (b.id === 'trocarua') ir(`#q/${q.id}`);
     else if (b.id === 'salvar') gravar('I');
     else if (b.id === 'excluir') {
       if (!confirm(`Excluir a visita de ${br(orig.data)} em ${endereco(im)}?`)) return;
@@ -258,7 +268,7 @@ export function telaFicha(ctx, modo, id) {
   });
   form.addEventListener('change', e => {
     const id2 = e.target.id;
-    if (id2 === 'trat') { v.tratado = e.target.checked; $('#tratbox').hidden = !v.tratado; }
+    if (e.target.name === 'flag' && e.target.value === 'outro') $('#flagOutroBox').hidden = !e.target.checked;
     if (id2 === 'mec') { v.mec = e.target.checked; $('#mecbox').hidden = !v.mec; }
     if (id2 === 'larv') { v.larv = e.target.checked; $('#larvbox').hidden = !v.larv; }
   });
