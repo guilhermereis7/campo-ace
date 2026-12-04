@@ -2,3 +2,6 @@
 node_modules/
 .impeccable/
 .superpowers/
+tools/croqui/out/
+__pycache__/
+.pytest_cache/
