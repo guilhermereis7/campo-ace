@@ -2,7 +2,7 @@
 import { DEP, TIPOS, turno } from './logic.js';
 import { normalizar } from './modelo.js';
 import { proximoSeqCompl, proximaAmostra, faixaAmostras, passoGramas, validarImovel, estimarPosicao, naBorda } from './registro.js';
-import { endereco, ruaAtual, marcarRua, confirmarRua, irRua } from './quarteirao.js';
+import { endereco, linkGoogle, ruaAtual, marcarRua, confirmarRua, irRua } from './quarteirao.js';
 import { del } from './db.js';
 
 export const TIPO_NOME = { R: 'Residencial', C: 'Comércio', TB: 'Terreno baldio', PE: 'Ponto estratégico', O: 'Outro' };
@@ -78,12 +78,13 @@ export function telaFicha(ctx, modo, id) {
   view.innerHTML = `<form id="ficha" autocomplete="off">
     <h2>${modo === 'novo' ? 'Novo imóvel' : modo === 'editar' ? 'Editar visita' : 'Visita'} · Q${esc(q.num)} <small class="fixo">${br(dia.data)}</small></h2>
     ${modo === 'novo' ? '' : `<p class="card cab"><b id="resumo">${esc(endereco(im))}</b> · ${esc(im.tipo)}
-      <button type="button" class="link" id="editcad">editar cadastro</button></p>`}
+      <button type="button" class="link" id="editcad">editar cadastro</button> · <a class="link" data-google target="_blank" rel="noopener" href="#">Ver no Google Maps</a></p>`}
     <section id="cad" ${modo === 'novo' ? '' : 'hidden'}>
       ${modo === 'novo' && im.rua ? `<p id="ruafixa"><b>${esc(im.rua)}</b> <button type="button" class="link" id="trocarua">trocar</button></p>` : ''}
       <label ${modo === 'novo' && im.rua ? 'hidden' : ''} id="ruacampo">Rua <input name="rua" value="${esc(im.rua)}" placeholder="Digite o começo do nome"></label>
       <div id="sugest" class="sugest"></div>
       <label>Nº <input name="numero" value="${esc(im.numero)}" placeholder="ou S/N"></label>
+      <p><a class="link" data-google target="_blank" rel="noopener" href="#">Ver no Google Maps</a></p>
       <div id="dup" class="card aviso" hidden></div>
       <p class="nota" id="sc"></p>
       <label>Tipo <select name="tipo">${TIPOS.map(t => `<option value="${t}" ${t === im.tipo ? 'selected' : ''}>${t} — ${TIPO_NOME[t]}</option>`).join('')}</select></label>
@@ -220,6 +221,8 @@ export function telaFicha(ctx, modo, id) {
   }
 
   form.addEventListener('click', e => {
+    const g = e.target.closest('[data-google]');
+    if (g) g.href = linkGoogle($('[name=rua]').value || im.rua, $('[name=numero]').value || im.numero, S.bairros?.[im.bairroId] || S.bairro);
     const b = e.target.closest('button');
     if (!b) return;
     if (b.dataset.sit) {

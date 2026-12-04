@@ -1,6 +1,6 @@
 // Mapa do bairro: satélite (só com sinal) ou ruas (com cache offline), contornos dos quarteirões e imóveis.
 import { ordemQuart } from './logic.js';
-import { COR_SIT, cicloAtual, corImovel, endereco, indice } from './quarteirao.js';
+import { COR_SIT, cicloAtual, corImovel, endereco, indice, linkGoogle } from './quarteirao.js';
 import { ruasDoContorno, estimarPosicao, naBorda, posicoesNoTrecho } from './registro.js';
 import { normalizar, unirRuas } from './modelo.js';
 
@@ -25,6 +25,7 @@ function criar() {
     const im = ctxAtual.S.imoveis[reposicionar];
     if (!im) return;
     reposicionar = null;
+    mapa.getContainer().classList.remove('reposicionando');
     await ctxAtual.salvar('imoveis', { ...im, lat: e.latlng.lat, lng: e.latlng.lng, acc: null, posEst: false });
     ctxAtual.toast('Posição salva');
     desenhar(false);
@@ -33,6 +34,7 @@ function criar() {
     const b = e.target.closest('[data-pos]');
     if (!b) return;
     reposicionar = b.dataset.pos;
+    mapa.getContainer().classList.add('reposicionando'); // contornos e pontos deixam o toque passar para o mapa
     mapa.closePopup();
     ctxAtual.toast('Agora toque no mapa onde fica o imóvel');
   });
@@ -170,7 +172,7 @@ function desenhar(enquadrar) {
     L.circleMarker([lat, lng], { radius: 8, color: '#000', weight: 2, dashArray: estimado ? '3 3' : null, fillColor: corImovel(im, v), fillOpacity: 0.95 })
       .bindPopup(() => `<b>${esc(endereco(im))}</b><br>Q${esc(q?.num ?? '?')} · ${esc(im.tipo)}${v ? ` · última visita ${br(v.data)}` : ''}${estimado ? '<br><i>Posição estimada pelo nº — toque em Reposicionar para acertar</i>' : ''}<br>
         <a href="#visita/nova/${esc(im.id)}">Visitar</a> · <button class="link" data-pos="${esc(im.id)}">Reposicionar</button> ·
-        <a href="https://www.google.com/maps?q=${im.lat},${im.lng}" target="_blank" rel="noopener">Abrir no Google Maps</a>`)
+        <a href="${esc(linkGoogle(im.rua, im.numero, S.bairros?.[im.bairroId] || S.bairro))}" target="_blank" rel="noopener">Ver no Google Maps</a>`)
       .addTo(pontos);
   }
   if (enquadrar && contornos.getLayers().length) mapa.fitBounds(contornos.getBounds(), { padding: [10, 10] });

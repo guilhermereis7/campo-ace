@@ -9,6 +9,9 @@ export const COR_SIT = { nao: '#ffd400', andamento: '#ff8c00', concluido: '#19a3
 // Ciclo do dia de hoje; sem dia aberto, o do último dia trabalhado.
 export const cicloAtual = S => S.dias[hojeISO()]?.ciclo || cicloDaData(hojeISO());
 
+// Busca do endereço no Google Maps (abre o site/app do Google; nada do Google é guardado no app).
+export const linkGoogle = (rua, numero, b) => 'https://www.google.com/maps/search/?api=1&query=' +
+  encodeURIComponent([`${rua}, ${numero}`, b?.nome, b?.municipio].filter(Boolean).join(', '));
 export const endereco = im => `${im.rua}, ${im.numero}${im.seq ? ' seq ' + im.seq : ''}${im.compl ? ' compl ' + im.compl : ''}`;
 
 // Índices calculados uma vez por tela: imóveis por quarteirão e última visita por imóvel.
