@@ -1,12 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { proximoSeqCompl, proximaAmostra, faixaAmostras, passoGramas, linhaDaVisita, validarImovel } from '../registro.js';
-
-test('seq/compl reconhece o mesmo endereço com caixa, acento e espaço diferentes', () => {
-  const ims = [{ rua: 'Rua Bento Gonçalves', numero: '120', seq: '', compl: '' }, { rua: 'Rua Bento Gonçalves', numero: '120', seq: '1', compl: '' }];
-  assert.deepEqual(proximoSeqCompl(ims, ' rua bento GONCALVES', '120'), { existe: true, seq: 2, compl: 1 });
-  assert.deepEqual(proximoSeqCompl(ims, 'Rua Bento Gonçalves', '122'), { existe: false, seq: 1, compl: 1 });
-});
+import { proximaAmostra, faixaAmostras, passoGramas, linhaDaVisita, validarImovel } from '../registro.js';
 test('amostra segue o maior número já usado', () => {
   assert.equal(proximaAmostra(41, [{ amostras: [41, 42] }, { amostras: [] }]), 43);
   assert.equal(proximaAmostra(100, [{ amostras: [41] }]), 100);
@@ -84,4 +78,24 @@ test('sem referência na rua: imóveis espalhados pelo trecho da rua junto ao qu
   for (const id of ['a', 'b', 'c']) assert.ok(Math.abs(y(id)) < 0.01);  // na beira sul do quarteirão, não no trecho fora dele
   assert.ok(Math.abs(x('a') - 25) < 0.5 && Math.abs(x('c') - 50) < 0.5 && Math.abs(x('b') - 75) < 0.5);
   assert.deepEqual(posicoesNoTrecho(quadra, geo, 'Rua Inexistente', ims), {});
+});
+
+test('resumo do endereço: visitas por dia, coletas, médias, complementos e casas do condomínio', async () => {
+  const { resumoEndereco } = await import('../registro.js');
+  const vs = [{ data: '2026-12-01', amostras: [1, 2], limpeza: 4, seguranca: 5, moradores: 3 },
+    { data: '2026-12-01', seq: '3', amostras: [], limpeza: 2 },
+    { data: '2026-12-05', compl: '2', amostras: [7], seguranca: 2 }];
+  assert.deepEqual(resumoEndereco(vs), { visitas: 2, coletas: 3, limpeza: 3, seguranca: 3.5, moradores: 3, complementos: 2, casas: 3 });
+  assert.deepEqual(resumoEndereco([]), { visitas: 0, coletas: 0, limpeza: null, seguranca: null, moradores: null, complementos: 0, casas: 0 });
+});
+
+test('mesmo endereço no mesmo dia: próxima sequência e complemento entre as visitas de hoje', async () => {
+  const { proximoDoDia } = await import('../registro.js');
+  assert.deepEqual(proximoDoDia([]), { existe: false, seq: 1, compl: 1 });
+  assert.deepEqual(proximoDoDia([{ seq: '' }, { seq: '2' }, { compl: '1' }]), { existe: true, seq: 3, compl: 2 });
+});
+
+test('folha usa seq e compl da visita', () => {
+  const l = linhaDaVisita({ situacao: 'F', hora: 'M', seq: '2', compl: '' }, { rua: 'Rua X', numero: '5', tipo: 'R' }, { num: '1' });
+  assert.equal(l.seq, '2'); assert.equal(l.compl, '');
 });

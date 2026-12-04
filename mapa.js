@@ -171,7 +171,7 @@ function desenhar(enquadrar) {
     const q = S.quarteiroes[im.quarteiraoId];
     L.circleMarker([lat, lng], { radius: 8, color: '#000', weight: 2, dashArray: estimado ? '3 3' : null, fillColor: corImovel(im, v), fillOpacity: 0.95 })
       .bindPopup(() => `<b>${esc(endereco(im))}</b><br>Q${esc(q?.num ?? '?')} · ${esc(im.tipo)}${v ? ` · última visita ${br(v.data)}` : ''}${estimado ? '<br><i>Posição estimada pelo nº — toque em Reposicionar para acertar</i>' : ''}<br>
-        <a href="#visita/nova/${esc(im.id)}">Visitar</a> · <button class="link" data-pos="${esc(im.id)}">Reposicionar</button> ·
+        <a href="#end/${esc(im.id)}">Ver</a> · <button class="link" data-pos="${esc(im.id)}">Reposicionar</button> ·
         <a href="${esc(linkGoogle(im.rua, im.numero, S.bairros?.[im.bairroId] || S.bairro))}" target="_blank" rel="noopener">Ver no Google Maps</a>`)
       .addTo(pontos);
   }

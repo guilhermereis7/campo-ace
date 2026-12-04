@@ -99,3 +99,25 @@ test('arquivo do bairro não apaga contorno ajustado no app', () => {
   const q12 = mesclarArquivo(estado, pacote).quarteiroes.find(q => q.id === 'b00034-q12');
   assert.deepEqual([q12.contorno, q12.ruas, q12.imoveisCroqui], [meu, ['Rua Z'], 79]);
 });
+
+test('endereço único: seq/compl e notas passam para as visitas; mesmo endereço vira um registro', async () => {
+  const { unificarEnderecos } = await import('../modelo.js');
+  const im = (id, extra) => ({ id, bairroId: 'b1', quarteiraoId: 'q1', rua: 'Rua A', numero: '10', seq: '', compl: '', tipo: 'R',
+    lat: null, lng: null, flags: [], seguranca: null, moradores: null, criado: 1, ...extra });
+  const imoveis = [im('base', { lat: 1, lng: 2, flags: ['cachorro'] }), im('s1', { seq: '1', criado: 2 }),
+    im('c2', { rua: 'rua a', compl: '2', criado: 3, seguranca: 4, flags: ['focos'] }), im('outro', { numero: '12' })];
+  const visitas = [{ id: 'v1', imovelId: 'base', data: '2026-12-01', criado: 1 }, { id: 'v2', imovelId: 's1', data: '2026-12-01', criado: 2 },
+    { id: 'v3', imovelId: 'c2', data: '2026-12-01', criado: 3 }, { id: 'v4', imovelId: 'c2', data: '2026-12-02', criado: 4 }];
+  const r = unificarEnderecos({ imoveis, visitas });
+  assert.deepEqual(r.remover, ['s1', 'c2']);
+  const base = r.imoveis.find(i => i.id === 'base');
+  assert.deepEqual(base.flags, ['cachorro', 'focos']);
+  assert.ok(!('seq' in base) && !('compl' in base) && !('seguranca' in base));
+  const v = Object.fromEntries(r.visitas.map(x => [x.id, x]));
+  assert.equal(v.v2.imovelId, 'base'); assert.equal(v.v2.seq, '1');
+  assert.equal(v.v3.compl, '2'); assert.equal(v.v4.compl, '2');
+  assert.equal(v.v4.seguranca, 4); assert.equal(v.v3.seguranca, undefined); // nota antiga vai só para a última visita
+  // rodar de novo não muda nada
+  const r2 = unificarEnderecos({ imoveis: r.imoveis, visitas: r.visitas });
+  assert.deepEqual(r2.remover, []); assert.deepEqual(r2.mudou, false);
+});

@@ -1,10 +1,11 @@
 import { DEP, TIPOS, ATIVIDADES, hojeISO, mecanico, larvicida, tratado, inspecionado, proxDeVisitas, ordemQuart, folhas, totais, concluidosPorFolha, cicloDaData } from './logic.js';
-import { migrarV1, mesclarArquivo } from './modelo.js';
+import { migrarV1, mesclarArquivo, unificarEnderecos } from './modelo.js';
 import { proximaAmostra, linhaDaVisita } from './registro.js';
-import { abrir, getAll, put, putMany, substituirTudo, V2 } from './db.js';
+import { abrir, del, getAll, put, putMany, substituirTudo, V2 } from './db.js';
 import { telaMapa } from './mapa.js';
 import { telaQuarteirao, telaQuarteiroes, telaRua, endereco } from './quarteirao.js';
 import { telaFicha, gpsLigar, gpsDesligar, SIT_NOME } from './ficha.js';
+import { telaEndereco } from './endereco.js';
 
 const CFG0 = { agente: '', categoria: 'BIR', zona: 'URBANA', tipoLoc: '1-sede', linhasFolha: 18, proxAmostra: 1, ultimoBackup: '' };
 
@@ -50,12 +51,23 @@ async function migrarSePreciso() {
   await put('meta', { k: 'migradoV1', v: true });
 }
 
+// Um registro por endereço: junta imóveis de seq/compl antigos (e de backups de colegas) no endereço.
+async function unificar() {
+  const r = unificarEnderecos({ imoveis: Object.values(S.imoveis), visitas: Object.values(S.visitas) });
+  if (!r.mudou) return;
+  await putMany('visitas', r.visitas); // visitas primeiro: nunca ficam apontando para um imóvel apagado
+  await putMany('imoveis', r.imoveis);
+  for (const id of r.remover) await del('imoveis', id);
+  await recarregar();
+}
+
 // Soma um arquivo (bairro ou backup v2) ao que já está no celular; nunca apaga.
 async function somarArquivo(arq) {
   const r = mesclarArquivo(listas(), arq);
   for (const s of Object.keys(V2)) await putMany(s, r[s]);
   if (arq.tipo === 'bairro' && !S.cfg.bairroId) { S.cfg.bairroId = arq.bairro.id; await salvarCfg(); }
   await recarregar();
+  await unificar();
 }
 
 // ---------- rotas ----------
@@ -66,6 +78,7 @@ const ctx = { S, view, ir: h => (location.hash === h ? rota() : (location.hash =
 const TELAS = {
   hoje: telaHoje, folha: telaFolha, dados: telaDados, mapa: telaMapa, q: telaQuarteirao, quart: telaQuarteiroes, rua: (c, qid, r) => telaRua(c, qid, decodeURIComponent(r || '')),
   imovel: (c, _novo, qid) => telaFicha(c, 'novo', qid),
+  end: telaEndereco,
   visita: (c, a, b) => (a === 'nova' ? telaFicha(c, 'visita', b) : telaFicha(c, 'editar', a)),
 };
 view.addEventListener('change', e => {
@@ -73,7 +86,7 @@ view.addEventListener('change', e => {
 });
 function rota() {
   const [r, ...args] = (location.hash.slice(1) || 'hoje').split('/');
-  const aba = { q: 'mapa', rua: 'mapa', imovel: 'mapa', visita: 'mapa' }[r] || r;
+  const aba = { q: 'mapa', rua: 'mapa', imovel: 'mapa', visita: 'mapa', end: 'mapa' }[r] || r;
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + aba));
   $('#mapwrap').hidden = r !== 'mapa';
   view.className = r;
@@ -121,6 +134,7 @@ async function restaurar(file) {
   if (!confirm(`Substituir TODOS os dados deste celular (${Object.keys(S.visitas).length} visitas) pelos do backup (${novo.visitas.length} visitas)?`)) return;
   await substituirTudo({ ...novo, meta: [{ k: 'cfg', v: novo.cfg }] });
   await recarregar();
+  await unificar();
   toast(`Backup restaurado: ${Object.keys(S.visitas).length} visitas`);
   telaDados();
 }
@@ -330,6 +344,7 @@ function telaFolha() {
 await abrir();
 await migrarSePreciso();
 await recarregar();
+await unificar();
 // bairro carregado antes de o arquivo trazer o traçado das ruas: soma a versão nova (dados locais ficam); até 4 s
 if (S.bairro && !S.bairro.ruasGeo) await Promise.race([new Promise(ok => setTimeout(ok, 4000)),
   fetch('bairros/index.json').then(r => r.json()).then(l => l.find(b => b.codigo === S.bairro.codigo))

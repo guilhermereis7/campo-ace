@@ -12,7 +12,7 @@ export const cicloAtual = S => S.dias[hojeISO()]?.ciclo || cicloDaData(hojeISO()
 // Busca do endereço no Google Maps (abre o site/app do Google; nada do Google é guardado no app).
 export const linkGoogle = (rua, numero, b) => 'https://www.google.com/maps/search/?api=1&query=' +
   encodeURIComponent([`${rua}, ${numero}`, b?.nome, b?.municipio].filter(Boolean).join(', '));
-export const endereco = im => `${im.rua}, ${im.numero}${im.seq ? ' seq ' + im.seq : ''}${im.compl ? ' compl ' + im.compl : ''}`;
+export const endereco = im => `${im.rua}, ${im.numero}`;
 
 // Índices calculados uma vez por tela: imóveis por quarteirão e última visita por imóvel.
 export function indice(S) {
@@ -38,8 +38,7 @@ export function indice(S) {
 export const corImovel = (im, v) => (!v ? '#ffffff' : v.situacao === 'R' ? '#c00000' : v.situacao === 'F' ? '#f28c00'
   : im.tipo === 'TB' ? '#808080' : '#0a8f3c');
 
-const ordemImovel = (a, b) => a.rua.localeCompare(b.rua, 'pt-BR') || ordemQuart(String(a.numero), String(b.numero))
-  || ordemQuart(String(a.seq), String(b.seq)) || ordemQuart(String(a.compl), String(b.compl));
+const ordemImovel = (a, b) => a.rua.localeCompare(b.rua, 'pt-BR') || ordemQuart(String(a.numero), String(b.numero));
 
 // Rua em que o agente está trabalhando neste quarteirão (o Novo imóvel já vem com ela).
 export const ruaAtual = qid => localStorage.getItem('rua:' + qid) || '';
@@ -62,10 +61,10 @@ export const irRua = (ir, qid, rua) => ir(hrefRua(qid, rua));
 // Linha de imóvel: endereço, tipo e sigla da última visita (✓ = hoje).
 const linhaImovel = ({ esc, br }, ix, hoje, im, txt = endereco(im)) => {
   const v = ix.ultima(im.id);
-  return `<li><a href="#visita/nova/${esc(im.id)}">${esc(txt)} · ${esc(im.tipo)}${v
+  return `<li><a href="#end/${esc(im.id)}">${esc(txt)} · ${esc(im.tipo)}${v
     ? ` <span class="pend ${esc(v.situacao)}">${esc(v.situacao)}</span> ${br(v.data).slice(0, 5)}${v.data === hoje ? ' ✓' : ''}` : ''}</a></li>`;
 };
-const numeroTxt = im => `nº ${im.numero}${im.seq ? ' seq ' + im.seq : ''}${im.compl ? ' compl ' + im.compl : ''}`;
+const numeroTxt = im => `nº ${im.numero}`;
 
 // Quarteirão: dificuldade, ruas (cada uma com os imóveis visitados no ciclo) e busca.
 export function telaQuarteirao(ctx, id) {

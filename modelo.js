@@ -102,3 +102,44 @@ export function mesclarArquivo(estado, arquivo) {
   }
   throw erro();
 }
+
+// Um registro por endereço (bairro + rua + nº): imóveis de seq/compl e duplicados viram um só; seq/compl vão para as
+// visitas, e as notas de segurança/moradores (antes no imóvel) vão para a última visita dele. Rodar de novo não muda nada.
+export function unificarEnderecos({ imoveis = [], visitas = [] }) {
+  const grupos = new Map();
+  for (const im of imoveis) {
+    const k = [im.bairroId, im.rua, im.numero].map(normalizar).join('|');
+    if (!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push(im);
+  }
+  const vs = visitas.map(v => ({ ...v })), dono = new Map(), remover = [], saida = [];
+  let mudou = false;
+  for (const g of grupos.values()) {
+    const ordem = [...g].sort((a, b) => !!(a.seq || a.compl) - !!(b.seq || b.compl)
+      || (a.lat == null || a.posEst) - (b.lat == null || b.posEst) || n(a.criado) - n(b.criado));
+    const base = { ...ordem[0] };
+    for (const im of g) {
+      const suas = vs.filter(v => v.imovelId === im.id);
+      for (const v of suas) {
+        if (im.seq && v.seq == null) v.seq = im.seq;
+        if (im.compl && v.compl == null) v.compl = im.compl;
+        v.imovelId = base.id;
+      }
+      const ultima = suas.sort((a, b) => n(b.criado) - n(a.criado))[0];
+      for (const c of ['seguranca', 'moradores']) if (im[c] != null && ultima && ultima[c] == null) ultima[c] = im[c];
+      if (im !== ordem[0]) {
+        remover.push(im.id);
+        base.flags = unirRuas(base.flags || [], im.flags || []);
+        base.flagOutro ||= im.flagOutro;
+        base.tipo ||= im.tipo;
+        if (base.lat == null && im.lat != null) Object.assign(base, { lat: im.lat, lng: im.lng, acc: im.acc ?? null, posEst: im.posEst });
+      }
+    }
+    const antes = JSON.stringify(base);
+    for (const c of ['seq', 'compl', 'seguranca', 'moradores']) delete base[c];
+    if (g.length > 1 || JSON.stringify(base) !== antes) mudou = true;
+    saida.push(base);
+  }
+  if (vs.some((v, i) => JSON.stringify(v) !== JSON.stringify(visitas[i]))) mudou = true;
+  return { imoveis: saida, visitas: vs, remover: remover.sort((a, b) => imoveis.findIndex(i => i.id === a) - imoveis.findIndex(i => i.id === b)), mudou };
+}

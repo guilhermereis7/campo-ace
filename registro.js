@@ -3,12 +3,18 @@ import { normalizar } from './modelo.js';
 
 const n = x => Number(x) || 0;
 
-// Mesmo endereço (rua e nº normalizados): próximo seq e compl em ordem; vazio conta 0.
-export function proximoSeqCompl(imoveis, rua, numero) {
-  const r = normalizar(rua), nu = normalizar(numero);
-  const mesmos = imoveis.filter(i => normalizar(i.rua) === r && normalizar(i.numero) === nu);
-  if (!mesmos.length) return { existe: false, seq: 1, compl: 1 };
-  return { existe: true, seq: Math.max(...mesmos.map(i => n(i.seq))) + 1, compl: Math.max(...mesmos.map(i => n(i.compl))) + 1 };
+// Mesmo endereço já visitado hoje: próxima sequência e complemento entre as visitas do dia (vazio conta 0).
+export function proximoDoDia(visitasHoje) {
+  if (!visitasHoje.length) return { existe: false, seq: 1, compl: 1 };
+  return { existe: true, seq: Math.max(...visitasHoje.map(v => n(v.seq))) + 1, compl: Math.max(...visitasHoje.map(v => n(v.compl))) + 1 };
+}
+
+// Números do registro do endereço: visitas contadas por dia, coletas (amostras), médias das notas e unidades.
+export function resumoEndereco(visitas) {
+  const media = c => { const xs = visitas.map(v => v[c]).filter(x => x != null); return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null; };
+  return { visitas: new Set(visitas.map(v => v.data)).size, coletas: visitas.reduce((s, v) => s + (v.amostras?.length || 0), 0),
+    limpeza: media('limpeza'), seguranca: media('seguranca'), moradores: media('moradores'),
+    complementos: Math.max(0, ...visitas.map(v => n(v.compl))), casas: Math.max(0, ...visitas.map(v => n(v.seq))) };
 }
 
 export const proximaAmostra = (cfgProx, visitas) =>
@@ -22,7 +28,7 @@ export const passoGramas = (g, dir) => Math.max(0, Math.round((n(g) + 0.5 * dir)
 
 // Linha no formato da v1, usada por totais() e pela folha.
 export function linhaDaVisita(v, im, q) {
-  const base = { quarteirao: q?.num ?? '', logradouro: im.rua, numero: im.numero, seq: im.seq, compl: im.compl,
+  const base = { quarteirao: q?.num ?? '', logradouro: im.rua, numero: im.numero, seq: v.seq ?? im.seq ?? '', compl: v.compl ?? im.compl ?? '',
     tipo: im.tipo, hora: v.hora };
   if (v.situacao !== 'I') return { ...base, pend: v.situacao, insp: false, dep: {}, amIni: '', amFim: '', tubitos: 0,
     elim: 0, mecQtde: 0, larvQtde: 0, larvGramas: 0 };
