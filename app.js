@@ -2,6 +2,8 @@ import { DEP, TIPOS, hojeISO, mecanico, larvicida, tratado, inspecionado, proxDe
 import { migrarV1, mesclarArquivo } from './modelo.js';
 import { proximaAmostra } from './registro.js';
 import { abrir, getAll, put, putMany, substituirTudo, V2 } from './db.js';
+import { telaMapa } from './mapa.js';
+import { telaQuarteirao, telaQuarteiroes } from './quarteirao.js';
 
 const CFG0 = { agente: '', categoria: 'BIR', zona: 'URBANA', tipoLoc: '1-sede', linhasFolha: 18, proxAmostra: 1, ultimoBackup: '' };
 
@@ -58,14 +60,15 @@ async function somarArquivo(arq) {
 // ---------- rotas ----------
 const view = $('#view');
 const ctx = { S, view, ir: h => (location.hash === h ? rota() : (location.hash = h)), toast, esc, br, salvar, recarregar };
-const TELAS = { dados: telaDados };
+const TELAS = { dados: telaDados, mapa: telaMapa, q: telaQuarteirao, quart: telaQuarteiroes };
 function rota() {
   const [r, ...args] = (location.hash.slice(1) || 'hoje').split('/');
-  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + r));
+  const aba = { q: 'mapa' }[r] || r;
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + aba));
   $('#mapwrap').hidden = r !== 'mapa';
   view.className = r;
   $('#sub').textContent = S.bairro ? `· ${S.bairro.nome} ${S.bairro.codigo}` : '';
-  // shortcut: Hoje, Folha, Mapa e Quarteirões voltam nas Tasks 7 e 8 do plano v2
+  // shortcut: Hoje, Folha e a ficha do imóvel voltam na Task 8 do plano v2
   (TELAS[r] || (() => { view.innerHTML = '<p class="nota">Tela em reconstrução (v2).</p>'; }))(ctx, ...args);
   window.scrollTo(0, 0);
 }
