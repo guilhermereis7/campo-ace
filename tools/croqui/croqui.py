@@ -23,7 +23,7 @@ def ler_rotulos(pdf):
     pagina = pymupdf.open(pdf)[0]
     out = []
     for x0, y0, x1, y1, texto, *_ in pagina.get_text("words"):
-        r = parse_rotulo(texto)
+        r = parse_rotulo(texto) or (re.fullmatch(r"\d+_\d+", texto.strip()) and (texto.strip(), None))  # "21_1" sem contagem
         if r:
             out.append({"num": r[0], "imoveis": r[1], "x": (x0 + x1) / 2, "y": (y0 + y1) / 2})
     return out

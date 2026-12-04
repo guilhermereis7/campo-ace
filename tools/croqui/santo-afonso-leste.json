@@ -1,0 +1,78 @@
+{
+  "pdf": "tools/croqui/SANTO_AFONSO_LESTE 2023 RG.pdf",
+  "saida": "bairros/santo-afonso-leste-00036.json",
+  "cache": "tools/croqui/cache/osm-santo-afonso-leste.json",
+  "bairro": {
+    "nome": "Santo Afonso Leste",
+    "codigo": "00036",
+    "estrato": "7",
+    "municipio": "Novo Hamburgo",
+    "codMun": "13409"
+  },
+  "manuais": "tools/croqui/contornos-santo-afonso-leste.json",
+  "dist_max": 30,
+  "bbox": [
+    -29.745,
+    -51.145,
+    -29.712,
+    -51.095
+  ],
+  "controle": [
+    {
+      "a": "Rua Doutor Boleslau Casemiro Konarzewski",
+      "b": "Rua Érico Veríssimo",
+      "pdf": [
+        512.6,
+        172.8
+      ]
+    },
+    {
+      "a": "Rua Doutor Boleslau Casemiro Konarzewski",
+      "b": "Rua Rodolfo Terra",
+      "pdf": [
+        540.5,
+        239.9
+      ]
+    },
+    {
+      "a": "Rua Itaperuna",
+      "b": "Rua Antônio Roberto Kroeff",
+      "pdf": [
+        312.5,
+        397.8
+      ]
+    },
+    {
+      "a": "Rua Visconde de Cairu",
+      "b": "Rua Tapuias",
+      "pdf": [
+        383.6,
+        312.7
+      ]
+    },
+    {
+      "a": "Rua Santa Clara do Sul",
+      "b": "Rua Tapera",
+      "pdf": [
+        266.7,
+        214.4
+      ]
+    },
+    {
+      "a": "Rua Flamengo",
+      "b": "Rua Guia Lopes",
+      "pdf": [
+        206.8,
+        176.1
+      ]
+    },
+    {
+      "a": "Rua Luiz Renner de Ávila",
+      "b": "Rua Carlos Afonso Braunger",
+      "pdf": [
+        196.4,
+        498.3
+      ]
+    }
+  ]
+}

@@ -151,7 +151,10 @@ async function carregarBairro(arquivo) {
   try {
     const r = await fetch('bairros/' + arquivo);
     if (!r.ok) throw new Error('não encontrado');
-    await somarArquivo(await r.json());
+    const a = await r.json();
+    // cada celular trabalha um bairro: carregar outro mistura os quarteirões nas listas e no mapa
+    if (S.bairro && a.bairro?.id !== S.bairro.id && !confirm(`Este celular já trabalha o bairro ${S.bairro.nome}. Carregar ${a.bairro?.nome} vai misturar os dois na lista e no mapa. Carregar mesmo assim?`)) return;
+    await somarArquivo(a);
     toast(`Bairro carregado: ${Object.keys(S.quarteiroes).length} quarteirões`);
   } catch (e) { alert('Não foi possível carregar o bairro (' + e.message + '). Precisa de internet na primeira vez.'); }
   rota();
