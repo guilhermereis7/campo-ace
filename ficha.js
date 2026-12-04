@@ -1,7 +1,7 @@
 // Ficha do imóvel e da visita: cadastro (rua do quarteirão, nº, seq/compl automáticos, tipo), situação e inspeção.
 import { DEP, TIPOS, turno } from './logic.js';
 import { normalizar } from './modelo.js';
-import { proximoSeqCompl, proximaAmostra, faixaAmostras, passoGramas, validarImovel } from './registro.js';
+import { proximoSeqCompl, proximaAmostra, faixaAmostras, passoGramas, validarImovel, estimarPosicao } from './registro.js';
 import { endereco, ruaAtual, marcarRua, confirmarRua } from './quarteirao.js';
 import { del } from './db.js';
 
@@ -32,8 +32,8 @@ export function gpsDesligar() {
 function gpsDepois({ S, salvar }, id) {
   navigator.geolocation?.getCurrentPosition(p => {
     const im = S.imoveis[id];
-    if (!im || im.lat != null) return;
-    salvar('imoveis', { ...im, lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy) });
+    if (!im || (im.lat != null && !im.posEst)) return;
+    salvar('imoveis', { ...im, lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy), posEst: false });
   }, () => {}, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
 }
 
@@ -181,7 +181,11 @@ export function telaFicha(ctx, modo, id) {
     const novo = !im.id;
     if (novo) {
       im.id = novoId(); im.criado = Date.now();
-      if (fix && Date.now() - fix.t < 60000) Object.assign(im, { lat: fix.lat, lng: fix.lng, acc: fix.acc });
+      if (fix && Date.now() - fix.t < 60000) Object.assign(im, { lat: fix.lat, lng: fix.lng, acc: fix.acc, posEst: false });
+      else { // sem GPS: estima pelo nº entre as casas já marcadas da rua; o GPS substitui quando chegar
+        const e = estimarPosicao(Object.values(S.imoveis).filter(i => i.bairroId === im.bairroId), im.rua, im.numero);
+        if (e) Object.assign(im, e, { acc: null, posEst: true });
+      }
     }
     await salvar('imoveis', im);
     if (modo === 'novo') marcarRua(q.id, im.rua); // o próximo imóvel já vem nesta rua
@@ -194,8 +198,8 @@ export function telaFicha(ctx, modo, id) {
     await salvar('visitas', visita);
     const prox = Math.max(0, ...visita.amostras) + 1;
     if (prox > n(S.cfg.proxAmostra)) { S.cfg.proxAmostra = prox; await ctx.salvarCfg(); }
-    if (novo && im.lat == null) gpsDepois(ctx, im.id);
-    toast(`Salvo: ${endereco(im)} · ${SIT_NOME[sit]}${novo && im.lat == null ? ' (sem GPS ainda)' : ''}`);
+    if (novo && (im.lat == null || im.posEst)) gpsDepois(ctx, im.id);
+    toast(`Salvo: ${endereco(im)} · ${SIT_NOME[sit]}${novo && im.lat == null ? ' (sem GPS ainda)' : novo && im.posEst ? ' (posição estimada)' : ''}`);
     ir(`#q/${q.id}`);
   }
 

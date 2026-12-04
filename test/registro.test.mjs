@@ -36,3 +36,19 @@ test('linha da folha respeita visita migrada da v1 sem inspeção', () => {
   const l = linhaDaVisita({ situacao: 'I', insp: false, hora: 'M', dep: {}, amostras: [] }, { rua: 'Rua X', numero: '5', tipo: 'TB' }, { num: '12' });
   assert.equal(l.insp, false);
 });
+
+test('posição estimada pelo nº entre duas casas marcadas da mesma rua e do mesmo lado', async () => {
+  const { estimarPosicao } = await import('../registro.js');
+  const ims = [
+    { rua: 'Rua A', numero: '100', lat: 0, lng: 0 }, { rua: 'Rua A', numero: '200', lat: 0, lng: 10 },
+    { rua: 'Rua A', numero: '101', lat: 1, lng: 0 }, { rua: 'Rua A', numero: '201', lat: 1, lng: 10 },
+    { rua: 'Rua B', numero: '150', lat: 9, lng: 9 },
+    { rua: 'Rua A', numero: '160', lat: 5, lng: 5, posEst: true }, // estimada não serve de base
+  ];
+  assert.deepEqual(estimarPosicao(ims, 'rua a', '150'), { lat: 0, lng: 5 });
+  assert.deepEqual(estimarPosicao(ims, 'Rua A', '151'), { lat: 1, lng: 5 });
+  assert.deepEqual(estimarPosicao(ims, 'Rua A', '150A'), { lat: 0, lng: 5 });
+  assert.equal(estimarPosicao(ims, 'Rua A', '300'), null); // fora do intervalo conhecido
+  assert.equal(estimarPosicao(ims, 'Rua A', 'S/N'), null);
+  assert.equal(estimarPosicao(ims, 'Rua C', '150'), null);
+});

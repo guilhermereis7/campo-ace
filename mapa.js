@@ -22,7 +22,7 @@ function criar() {
     const im = ctxAtual.S.imoveis[reposicionar];
     if (!im) return;
     reposicionar = null;
-    await ctxAtual.salvar('imoveis', { ...im, lat: e.latlng.lat, lng: e.latlng.lng, acc: null });
+    await ctxAtual.salvar('imoveis', { ...im, lat: e.latlng.lat, lng: e.latlng.lng, acc: null, posEst: false });
     ctxAtual.toast('Posição salva');
     desenhar(false);
   });
@@ -54,8 +54,8 @@ function desenhar(enquadrar) {
     if (im.lat == null) continue;
     const v = ix.ultima(im.id);
     const q = S.quarteiroes[im.quarteiraoId];
-    L.circleMarker([im.lat, im.lng], { radius: 8, color: '#000', weight: 2, fillColor: corImovel(im, v), fillOpacity: 0.95 })
-      .bindPopup(() => `<b>${esc(endereco(im))}</b><br>Q${esc(q?.num ?? '?')} · ${esc(im.tipo)}${v ? ` · última visita ${br(v.data)}` : ''}<br>
+    L.circleMarker([im.lat, im.lng], { radius: 8, color: '#000', weight: 2, dashArray: im.posEst ? '3 3' : null, fillColor: corImovel(im, v), fillOpacity: 0.95 })
+      .bindPopup(() => `<b>${esc(endereco(im))}</b><br>Q${esc(q?.num ?? '?')} · ${esc(im.tipo)}${v ? ` · última visita ${br(v.data)}` : ''}${im.posEst ? '<br><i>Posição estimada pelo nº</i>' : ''}<br>
         <a href="#visita/nova/${esc(im.id)}">Visitar</a> · <button class="link" data-pos="${esc(im.id)}">Reposicionar</button> ·
         <a href="https://www.google.com/maps?q=${im.lat},${im.lng}" target="_blank" rel="noopener">Abrir no Google Maps</a>`)
       .addTo(pontos);

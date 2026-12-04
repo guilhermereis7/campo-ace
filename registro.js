@@ -37,3 +37,20 @@ export function validarImovel(im) {
   if (!im.tipo) return 'Escolha o tipo do imóvel';
   return null;
 }
+
+// Posição estimada pelo nº: interpola entre as casas marcadas (GPS ou à mão) mais próximas da mesma rua,
+// de preferência do mesmo lado (par/ímpar). Fora do intervalo conhecido ou sem nº: null.
+export function estimarPosicao(imoveis, rua, numero) {
+  const num = x => parseInt(String(x), 10);
+  const alvo = num(numero), r = normalizar(rua);
+  if (Number.isNaN(alvo)) return null;
+  const base = imoveis.filter(i => i.lat != null && !i.posEst && normalizar(i.rua) === r && !Number.isNaN(num(i.numero)));
+  for (const lista of [base.filter(i => num(i.numero) % 2 === alvo % 2), base]) {
+    const abaixo = lista.filter(i => num(i.numero) <= alvo).sort((a, b) => num(b.numero) - num(a.numero))[0];
+    const acima = lista.filter(i => num(i.numero) >= alvo).sort((a, b) => num(a.numero) - num(b.numero))[0];
+    if (!abaixo || !acima) continue;
+    const t = num(acima.numero) === num(abaixo.numero) ? 0 : (alvo - num(abaixo.numero)) / (num(acima.numero) - num(abaixo.numero));
+    return { lat: abaixo.lat + (acima.lat - abaixo.lat) * t, lng: abaixo.lng + (acima.lng - abaixo.lng) * t };
+  }
+  return null;
+}
