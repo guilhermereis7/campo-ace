@@ -2,7 +2,7 @@
 import { DEP, TIPOS, turno } from './logic.js';
 import { normalizar } from './modelo.js';
 import { fichasAmostras, proximoDoDia, proximaAmostra, faixaAmostras, passoGramas, validarImovel, estimarPosicao, naBorda } from './registro.js';
-import { endereco, linkGoogle, ruaAtual, marcarRua, confirmarRua, irRua } from './quarteirao.js';
+import { endereco, placa, linkGoogle, ruaAtual, marcarRua, confirmarRua, irRua } from './quarteirao.js';
 import { del } from './db.js';
 
 export const TIPO_NOME = { R: 'Residencial', C: 'Comércio', TB: 'Terreno baldio', PE: 'Ponto estratégico', O: 'Outro' };
@@ -84,11 +84,12 @@ export function telaFicha(ctx, modo, id) {
   const ruaOrig = im.rua; // rua da tela do quarteirão já foi confirmada lá
 
   view.innerHTML = `<form id="ficha" autocomplete="off">
-    <h2>${modo === 'novo' ? 'Novo imóvel' : modo === 'editar' ? 'Editar visita' : 'Visita'} · Q${esc(q.num)} <small class="fixo">${br(dia.data)}</small></h2>
-    ${modo === 'novo' ? '' : `<p class="card cab"><b id="resumo">${esc(endereco(im))}</b> · ${esc(im.tipo)}
+    <h2>${modo === 'novo' ? 'Novo imóvel' : modo === 'editar' ? 'Editar visita' : 'Visita'} <small class="fixo">${br(dia.data)}</small></h2>
+    ${placa(esc, { rua: im.rua || 'Rua', numero: im.numero || 'S/N' })}
+    ${modo === 'novo' ? '' : `<p class="nota">${esc(im.tipo)} · ${esc(TIPO_NOME[im.tipo] || '')} ·
       <button type="button" class="link" id="editcad">editar cadastro</button> · <a class="link" data-google target="_blank" rel="noopener" href="#">Ver no Google Maps</a></p>`}
     <section id="cad" ${modo === 'novo' ? '' : 'hidden'}>
-      ${modo === 'novo' && im.rua ? `<p id="ruafixa"><b>${esc(im.rua)}</b> <button type="button" class="link" id="trocarua">trocar</button></p>` : ''}
+      ${modo === 'novo' && im.rua ? `<p id="ruafixa" class="nota">Rua errada? <button type="button" class="link" id="trocarua">trocar</button></p>` : ''}
       <label ${modo === 'novo' && im.rua ? 'hidden' : ''} id="ruacampo">Rua <input name="rua" value="${esc(im.rua)}" placeholder="Digite o começo do nome"></label>
       <div id="sugest" class="sugest"></div>
       <label>Nº <input name="numero" value="${esc(im.numero)}" placeholder="ou S/N"></label>
@@ -106,7 +107,7 @@ export function telaFicha(ctx, modo, id) {
     <fieldset id="insp" ${v.situacao === 'I' ? '' : 'hidden'}>
       <p class="rot">Depósitos inspecionados <button type="button" class="link" id="leg">legenda</button></p>
       <ul class="leg" id="legenda" hidden>${DEP.map(k => `<li><b>${k}</b> ${LEGENDA[k]}</li>`).join('')}</ul>
-      <div class="cnts">${DEP.map(k => cnt('dep.' + k, k, v.dep?.[k])).join('')}</div>
+      <div class="cnts dep">${DEP.map(k => cnt('dep.' + k, k, v.dep?.[k])).join('')}</div>
       <p class="rot">Coletas</p>
       <div class="cnt"><span>Quantidade</span>
         <button type="button" id="amMenos" aria-label="remover a última coleta">−</button>
@@ -231,6 +232,10 @@ export function telaFicha(ctx, modo, id) {
         || '<p class="nota">Esta rua não está na lista do quarteirão.</p>';
   };
   el.rua.addEventListener('input', sugerir);
+  // a placa acompanha o que o agente digita
+  const placaTxt = () => { $('.placa b').textContent = el.rua.value || im.rua || 'Rua'; $('.placa strong').textContent = el.numero.value || 'S/N'; };
+  el.rua.addEventListener('input', placaTxt);
+  el.numero.addEventListener('input', placaTxt);
   el.numero.addEventListener('change', checarDup);
   el.rua.addEventListener('change', checarDup);
 

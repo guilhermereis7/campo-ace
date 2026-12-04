@@ -1,8 +1,9 @@
 // Troque a versão a cada publicação para forçar todos os arquivos novos.
-const V = 'campo-ace-v6';
+const V = 'campo-ace-v8';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'logic.js', 'modelo.js', 'registro.js', 'db.js', 'mapa.js',
   'quarteirao.js', 'ficha.js', 'endereco.js', 'bairros/index.json', 'vendor/leaflet.js', 'vendor/leaflet.css',
-  'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png'];
+  'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png',
+  'assets/fonts/barlow-semi-condensed-400-latin.woff2', 'assets/fonts/barlow-semi-condensed-500-latin.woff2', 'assets/fonts/barlow-semi-condensed-700-latin.woff2'];
 
 self.addEventListener('install', e => {
   // cache: 'reload' evita copiar arquivos velhos do cache HTTP do navegador logo após uma publicação

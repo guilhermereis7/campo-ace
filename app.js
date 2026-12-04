@@ -99,7 +99,12 @@ function rota() {
   $('#mapwrap').hidden = r !== 'mapa';
   view.className = r;
   const d = S.dias[diaSel];
-  $('#sub').textContent = `· ${br(diaSel).slice(0, 5)}${S.bairro ? ' · ' + S.bairro.nome : ''}${d ? ' · ciclo ' + d.ciclo : ''}`;
+  // nas telas da rua e do imóvel o cabeçalho diz em que quarteirão o agente está
+  const qid = r === 'q' || r === 'rua' ? args[0] : r === 'imovel' ? (args[0] === 'novo' ? args[1] : S.imoveis[args[0]]?.quarteiraoId)
+    : r === 'end' ? S.imoveis[args[0]]?.quarteiraoId
+    : r === 'visita' ? S.imoveis[args[0] === 'nova' ? args[1] : S.visitas[args[0]]?.imovelId]?.quarteiraoId : null;
+  const q = qid && S.quarteiroes[qid];
+  $('#sub').textContent = `· ${q ? `Quarteirão ${q.num} · ` : ''}${br(diaSel).slice(0, 5)}${!q && S.bairro ? ' · ' + S.bairro.nome : ''}${d ? ' · ciclo ' + d.ciclo : ''}`;
   if (r === 'imovel' || r === 'visita') gpsLigar(); else gpsDesligar();
   (TELAS[r] || telaHoje)(ctx, ...args);
   window.scrollTo(0, 0);

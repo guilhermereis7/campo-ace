@@ -15,6 +15,8 @@ export const cicloAtual = S => S.dias[hojeISO()]?.ciclo || cicloDaData(hojeISO()
 export const linkGoogle = (rua, numero, b) => 'https://www.google.com/maps/search/?api=1&query=' +
   encodeURIComponent([`${rua}, ${numero}`, b?.nome, b?.municipio].filter(Boolean).join(', '));
 export const endereco = im => `${im.rua}, ${im.numero}`;
+// o endereço como a placa azul da esquina: rua e número grande; linha = texto já escapado
+export const placa = (esc, im) => `<div class="placa"><div><b>${esc(im.rua)}</b><strong>${esc(im.numero)}</strong></div></div>`;
 
 // Índices calculados uma vez por tela: imóveis por quarteirão e última visita por imóvel.
 export function indice(S) {
@@ -60,11 +62,11 @@ export async function confirmarRua({ S, salvar }, qid, rua) {
 
 const hrefRua = (qid, rua) => `#rua/${qid}/${encodeURIComponent(rua)}`;
 export const irRua = (ir, qid, rua) => ir(hrefRua(qid, rua));
-// Linha de imóvel: endereço, tipo e sigla da última visita (✓ = hoje).
+// Linha de imóvel: endereço, tipo e sigla da última visita (etiqueta "hoje").
 const linhaImovel = ({ esc, br }, ix, hoje, im, txt = endereco(im)) => {
   const v = ix.ultima(im.id);
   return `<li><a href="#end/${esc(im.id)}">${esc(txt)} · ${esc(im.tipo)}${v
-    ? ` <span class="pend ${esc(v.situacao)}">${esc(v.situacao)}</span> ${br(v.data).slice(0, 5)}${v.data === hoje ? ' ✓' : ''}` : ''}</a></li>`;
+    ? ` <span class="pend ${esc(v.situacao)}">${esc(v.situacao)}</span> ${br(v.data).slice(0, 5)}${v.data === hoje ? ' <span class="tag">hoje</span>' : ''}` : ''}</a></li>`;
 };
 const numeroTxt = im => `nº ${im.numero}`;
 
@@ -116,8 +118,8 @@ export function telaRua(ctx, id, rua) {
   marcarRua(id, rua); // o Novo imóvel já vem nesta rua
   const ix = indice(S), hoje = hojeISO();
   const ims = ix.imoveis(id).filter(im => normalizar(im.rua) === normalizar(rua)).sort(ordemImovel);
-  view.innerHTML = `<h2>${esc(rua)}</h2>
-    <p class="nota">Quarteirão ${esc(q.num)} · ${ims.length} imóvel(is) nesta rua</p>
+  view.innerHTML = `${placa(esc, { rua, numero: '' })}
+    <p class="nota">${ims.length} imóvel(is) nesta rua</p>
     <a class="btn prim grande" href="#imovel/novo/${esc(id)}">+ Novo imóvel</a>
     <ul class="lista imoveis">${ims.map(im => linhaImovel(ctx, ix, hoje, im, numeroTxt(im))).join('')
       || '<li class="nota">Nenhum imóvel nesta rua ainda.</li>'}</ul>

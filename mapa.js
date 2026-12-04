@@ -119,7 +119,7 @@ function ima(ll) {
 function desenharEdicao() {
   const { pts, camada } = edicao;
   camada.clearLayers();
-  const poli = L.polygon(pts, { color: '#1a56db', weight: 3, fillOpacity: 0.15, interactive: false }).addTo(camada);
+  const poli = L.polygon(pts, { color: '#12407A', weight: 3, fillOpacity: 0.15, interactive: false }).addTo(camada);
   pts.forEach((p, i) => {
     const prox = pts[(i + 1) % pts.length], meio = [(p[0] + prox[0]) / 2, (p[1] + prox[1]) / 2];
     L.marker(meio, { icon: L.divIcon({ className: 'meio', iconSize: [18, 18] }), title: 'criar ponto' })

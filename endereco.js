@@ -1,7 +1,7 @@
 // Registro do endereço ("Ver"): tipo, números das visitas, marcadores e a lista de visitas (data, situação, seq/compl, amostras).
 import { TIPOS } from './logic.js';
 import { resumoEndereco } from './registro.js';
-import { endereco, linkGoogle } from './quarteirao.js';
+import { placa, linkGoogle } from './quarteirao.js';
 import { FLAGS, SIT_NOME, TIPO_NOME, notaTxt } from './ficha.js';
 
 export function telaEndereco(ctx, id) {
@@ -14,8 +14,8 @@ export function telaEndereco(ctx, id) {
   const r = resumoEndereco(vs);
   const nota = c => notaTxt(c, r[c]);
   const flags = (im.flags || []).map(f => f === 'outro' && im.flagOutro ? `Outro: ${im.flagOutro}` : FLAGS[f]).filter(Boolean);
-  view.innerHTML = `<h2>${esc(endereco(im))}</h2>
-    <p class="nota">Quarteirão ${esc(q.num)} · <a href="#rua/${esc(q.id)}/${encodeURIComponent(im.rua)}">voltar à rua</a> ·
+  view.innerHTML = `${placa(esc, im)}
+    <p class="nota"><a href="#rua/${esc(q.id)}/${encodeURIComponent(im.rua)}">voltar à rua</a> ·
       <a href="${esc(linkGoogle(im.rua, im.numero, S.bairros?.[im.bairroId] || S.bairro))}" target="_blank" rel="noopener">Ver no Google Maps</a></p>
     <label>Tipo do imóvel <select id="tipo">${TIPOS.map(t => `<option value="${t}" ${t === im.tipo ? 'selected' : ''}>${t} — ${TIPO_NOME[t]}</option>`).join('')}</select></label>
     <div class="card resumo">
