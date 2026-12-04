@@ -1,7 +1,7 @@
 // Regras puras (sem DOM nem banco), testadas em test/logic.test.mjs
 export const DEP = ['A1', 'A2', 'B', 'C', 'D1', 'D2', 'E'];
 export const TIPOS = ['R', 'C', 'TB', 'PE', 'O'];
-export const ATIVIDADES = ['1-LI', '2-LI+T', '3-PE', '4-T', '5-DF', '6-PVE'];
+export const ATIVIDADES = ['2-LI+T', '3-PE', '6-PVE'];
 
 const n = x => Number(x) || 0;
 
