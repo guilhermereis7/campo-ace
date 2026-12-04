@@ -2,7 +2,7 @@
 import { DEP, TIPOS, turno } from './logic.js';
 import { normalizar } from './modelo.js';
 import { proximoSeqCompl, proximaAmostra, faixaAmostras, passoGramas, validarImovel, estimarPosicao } from './registro.js';
-import { endereco, ruaAtual, marcarRua, confirmarRua } from './quarteirao.js';
+import { endereco, ruaAtual, marcarRua, confirmarRua, irRua } from './quarteirao.js';
 import { del } from './db.js';
 
 export const TIPO_NOME = { R: 'Residencial', C: 'Comércio', TB: 'Terreno baldio', PE: 'Ponto estratégico', O: 'Outro' };
@@ -115,7 +115,7 @@ export function telaFicha(ctx, modo, id) {
     </fieldset>
     <div class="acoes">
       ${orig ? '<button type="button" class="perigo" id="excluir">Excluir esta visita</button>' : ''}
-      <a class="btn" href="#q/${esc(q.id)}">Cancelar</a>
+      <a class="btn" href="${im.rua ? `#rua/${esc(q.id)}/${encodeURIComponent(im.rua)}` : `#q/${esc(q.id)}`}">Cancelar</a>
     </div>
   </form>`;
 
@@ -200,7 +200,7 @@ export function telaFicha(ctx, modo, id) {
     if (prox > n(S.cfg.proxAmostra)) { S.cfg.proxAmostra = prox; await ctx.salvarCfg(); }
     if (novo && (im.lat == null || im.posEst)) gpsDepois(ctx, im.id);
     toast(`Salvo: ${endereco(im)} · ${SIT_NOME[sit]}${novo && im.lat == null ? ' (sem GPS ainda)' : novo && im.posEst ? ' (posição estimada)' : ''}`);
-    ir(`#q/${q.id}`);
+    irRua(ir, q.id, im.rua); // volta para a rua, pronto para o próximo imóvel
   }
 
   form.addEventListener('click', e => {
@@ -247,7 +247,7 @@ export function telaFicha(ctx, modo, id) {
     else if (b.id === 'salvar') gravar('I');
     else if (b.id === 'excluir') {
       if (!confirm(`Excluir a visita de ${br(orig.data)} em ${endereco(im)}?`)) return;
-      del('visitas', orig.id).then(() => { delete S.visitas[orig.id]; toast('Visita excluída'); ir(`#q/${q.id}`); });
+      del('visitas', orig.id).then(() => { delete S.visitas[orig.id]; toast('Visita excluída'); irRua(ir, q.id, im.rua); });
     }
   });
   form.addEventListener('change', e => {

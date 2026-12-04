@@ -123,3 +123,6 @@ textarea { display: block; width: 100%; font: inherit; padding: 10px; border: 2p
 .ruas button { min-height: 44px; }
 .ruas button.on { background: #000; color: #fff; }
 .qs li select { width: auto; min-height: 44px; margin: 0; padding: 4px; font-size: 15px; }
+.ruasq { list-style: none; padding: 0; margin: 0 0 12px; }
+.ruasq > li > a.btn { display: block; text-align: left; margin-top: 8px; }
+.ruasq .imoveis { margin: 4px 0 0 16px; }

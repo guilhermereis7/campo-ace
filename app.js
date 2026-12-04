@@ -3,7 +3,7 @@ import { migrarV1, mesclarArquivo } from './modelo.js';
 import { proximaAmostra, linhaDaVisita } from './registro.js';
 import { abrir, getAll, put, putMany, substituirTudo, V2 } from './db.js';
 import { telaMapa } from './mapa.js';
-import { telaQuarteirao, telaQuarteiroes, endereco } from './quarteirao.js';
+import { telaQuarteirao, telaQuarteiroes, telaRua, endereco } from './quarteirao.js';
 import { telaFicha, gpsLigar, gpsDesligar, SIT_NOME } from './ficha.js';
 
 const CFG0 = { agente: '', categoria: 'BIR', zona: 'URBANA', tipoLoc: '1-sede', linhasFolha: 18, proxAmostra: 1, ultimoBackup: '' };
@@ -64,7 +64,7 @@ let diaSel = hojeISO(); // dia mostrado em Hoje e Folha; visitas novas entram ne
 const ctx = { S, view, ir: h => (location.hash === h ? rota() : (location.hash = h)), toast, esc, br, salvar, recarregar,
   salvarCfg, dia: () => diaSel };
 const TELAS = {
-  hoje: telaHoje, folha: telaFolha, dados: telaDados, mapa: telaMapa, q: telaQuarteirao, quart: telaQuarteiroes,
+  hoje: telaHoje, folha: telaFolha, dados: telaDados, mapa: telaMapa, q: telaQuarteirao, quart: telaQuarteiroes, rua: (c, qid, r) => telaRua(c, qid, decodeURIComponent(r || '')),
   imovel: (c, _novo, qid) => telaFicha(c, 'novo', qid),
   visita: (c, a, b) => (a === 'nova' ? telaFicha(c, 'visita', b) : telaFicha(c, 'editar', a)),
 };
@@ -73,7 +73,7 @@ view.addEventListener('change', e => {
 });
 function rota() {
   const [r, ...args] = (location.hash.slice(1) || 'hoje').split('/');
-  const aba = { q: 'mapa', imovel: 'mapa', visita: 'mapa' }[r] || r;
+  const aba = { q: 'mapa', rua: 'mapa', imovel: 'mapa', visita: 'mapa' }[r] || r;
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + aba));
   $('#mapwrap').hidden = r !== 'mapa';
   view.className = r;

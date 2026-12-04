@@ -5,7 +5,6 @@ import { del } from './db.js';
 
 export const DIFICULDADES = ['fácil', 'normal', 'difícil', 'muito difícil'];
 export const COR_SIT = { nao: '#ffd400', andamento: '#ff8c00', concluido: '#19a34a' };
-const SIT_TXT = { I: 'Inspecionado', F: 'Fechado', R: 'Recusado' };
 
 // Ciclo do dia de hoje; sem dia aberto, o do último dia trabalhado.
 export const cicloAtual = S => S.dias[hojeISO()]?.ciclo || cicloDaData(hojeISO());
@@ -52,47 +51,70 @@ export async function confirmarRua({ S, salvar }, qid, rua) {
   return true;
 }
 
+const hrefRua = (qid, rua) => `#rua/${qid}/${encodeURIComponent(rua)}`;
+export const irRua = (ir, qid, rua) => ir(hrefRua(qid, rua));
+// Linha de imóvel: endereço, tipo e sigla da última visita (✓ = hoje).
+const linhaImovel = ({ esc, br }, ix, hoje, im, txt = endereco(im)) => {
+  const v = ix.ultima(im.id);
+  return `<li><a href="#visita/nova/${esc(im.id)}">${esc(txt)} · ${esc(im.tipo)}${v
+    ? ` <span class="pend ${esc(v.situacao)}">${esc(v.situacao)}</span> ${br(v.data).slice(0, 5)}${v.data === hoje ? ' ✓' : ''}` : ''}</a></li>`;
+};
+const numeroTxt = im => `nº ${im.numero}${im.seq ? ' seq ' + im.seq : ''}${im.compl ? ' compl ' + im.compl : ''}`;
+
+// Quarteirão: dificuldade, ruas (cada uma com os imóveis visitados no ciclo) e busca.
 export function telaQuarteirao(ctx, id) {
-  const { S, view, ir, esc, br, salvar } = ctx;
+  const { S, view, ir, esc, salvar } = ctx;
   const q = S.quarteiroes[id];
   if (!q) return ir('#mapa');
   const ix = indice(S);
   const ims = ix.imoveis(id).sort(ordemImovel);
-  const hoje = hojeISO();
-  const rua = ruaAtual(id);
+  const hoje = hojeISO(), ciclo = cicloAtual(S);
+  const ruas = [...q.ruas];
+  for (const im of ims) if (!ruas.some(r => normalizar(r) === normalizar(im.rua))) ruas.push(im.rua);
+  const daRua = r => ims.filter(im => normalizar(im.rua) === normalizar(r));
+  const noCiclo = im => { const v = ix.ultima(im.id); return v && S.dias[v.data]?.ciclo === ciclo; };
   view.innerHTML = `<h2>Quarteirão ${esc(q.num)}</h2>
-    <p class="nota">Croqui: ${q.imoveisCroqui ?? '?'} imóveis · Cadastrados: ${ims.length}${q.ruas.length ? ' · ' + q.ruas.map(esc).join(', ') : ''}</p>
-    <div id="topo">${q.dificuldade ? `<p class="nota">Dificuldade: <b>${esc(q.dificuldade)}</b></p>` : `<div class="card aviso"><b>Qual a dificuldade deste quarteirão?</b>
+    <p class="nota">Croqui: ${esc(q.imoveisCroqui ?? '?')} imóveis · Cadastrados: ${ims.length}</p>
+    ${q.dificuldade ? `<p class="nota">Dificuldade: <b>${esc(q.dificuldade)}</b></p>` : `<div class="card aviso"><b>Qual a dificuldade deste quarteirão?</b>
       <div class="g2">${DIFICULDADES.map(d => `<button type="button" data-dif="${esc(d)}">${esc(d)}</button>`).join('')}</div></div>`}
-    <p class="rot">Rua</p>
-    <div class="ruas">${q.ruas.map(r => `<button type="button" data-rsel="${esc(r)}" class="${normalizar(r) === normalizar(rua) ? 'on' : ''}">${esc(r)}</button>`).join('')}
-      <button type="button" id="outra">Outra rua…</button></div></div>
-    <a class="btn prim grande" href="#imovel/novo/${esc(id)}">+ Novo imóvel${rua ? ` · ${esc(rua)}` : ''}</a>
+    <p class="rot">Escolha a rua</p>
+    <ul class="ruasq">${ruas.map(r => `<li><a class="btn" href="${esc(hrefRua(id, r))}">${esc(r)} <small>(${daRua(r).length})</small></a>
+      <ul class="lista imoveis">${daRua(r).filter(noCiclo).map(im => linhaImovel(ctx, ix, hoje, im, numeroTxt(im))).join('')}</ul></li>`).join('')
+      || '<li class="nota">Nenhuma rua listada.</li>'}</ul>
+    <button type="button" id="addrua">+ Adicionar rua</button>
     <input type="search" id="busca" placeholder="Buscar rua ou nº" aria-label="Buscar imóvel">
     <ul class="lista imoveis" id="ims"></ul>`;
-  const lista = (filtro = '') => {
-    const f = normalizar(filtro);
-    const vis = ims.filter(im => !f || normalizar(endereco(im)).includes(f));
-    view.querySelector('#ims').innerHTML = vis.map(im => {
-      const v = ix.ultima(im.id);
-      const sit = v ? ` · ${SIT_TXT[v.situacao] || ''} ${br(v.data).slice(0, 5)}${v.data === hoje ? ' ✓' : ''}` : '';
-      return `<li><a href="#visita/nova/${esc(im.id)}">${esc(endereco(im))} · ${esc(im.tipo)}${sit}</a></li>`;
-    }).join('') || `<li class="nota">${ims.length ? 'Nada encontrado.' : 'Nenhum imóvel cadastrado ainda.'}</li>`;
-  };
-  lista();
-  view.querySelector('#busca').addEventListener('input', e => lista(e.target.value));
-  view.querySelector('#topo').addEventListener('click', async e => {
-    const b = e.target.closest('button');
-    if (!b) return;
-    if (b.dataset.dif) await salvar('quarteiroes', { ...q, dificuldade: b.dataset.dif });
-    else if (b.dataset.rsel) marcarRua(id, b.dataset.rsel);
-    else if (b.id === 'outra') {
-      const nova = (prompt('Nome da rua') || '').trim();
-      if (!nova || !(await confirmarRua(ctx, id, nova))) return;
-      marcarRua(id, nova);
-    } else return;
-    telaQuarteirao(ctx, id);
+  view.querySelector('#busca').addEventListener('input', e => {
+    const f = normalizar(e.target.value);
+    view.querySelector('#ims').innerHTML = !f ? '' : ims.filter(im => normalizar(endereco(im)).includes(f))
+      .map(im => linhaImovel(ctx, ix, hoje, im)).join('') || '<li class="nota">Nada encontrado.</li>';
   });
+  view.querySelectorAll('[data-dif]').forEach(b => b.addEventListener('click', async () => {
+    await salvar('quarteiroes', { ...q, dificuldade: b.dataset.dif });
+    telaQuarteirao(ctx, id);
+  }));
+  view.querySelector('#addrua').addEventListener('click', async () => {
+    const nova = (prompt('Nome da rua') || '').trim();
+    if (!nova) return;
+    if (!ruas.some(r => normalizar(r) === normalizar(nova))) await salvar('quarteiroes', { ...q, ruas: [...q.ruas, nova] });
+    irRua(ir, id, nova);
+  });
+}
+
+// Rua: novo imóvel nesta rua, imóveis dela e "Nova rua" (volta ao quarteirão).
+export function telaRua(ctx, id, rua) {
+  const { S, view, ir, esc } = ctx;
+  const q = S.quarteiroes[id];
+  if (!q || !rua) return ir('#mapa');
+  marcarRua(id, rua); // o Novo imóvel já vem nesta rua
+  const ix = indice(S), hoje = hojeISO();
+  const ims = ix.imoveis(id).filter(im => normalizar(im.rua) === normalizar(rua)).sort(ordemImovel);
+  view.innerHTML = `<h2>${esc(rua)}</h2>
+    <p class="nota">Quarteirão ${esc(q.num)} · ${ims.length} imóvel(is) nesta rua</p>
+    <a class="btn prim grande" href="#imovel/novo/${esc(id)}">+ Novo imóvel</a>
+    <ul class="lista imoveis">${ims.map(im => linhaImovel(ctx, ix, hoje, im, numeroTxt(im))).join('')
+      || '<li class="nota">Nenhum imóvel nesta rua ainda.</li>'}</ul>
+    <a class="btn grande" href="#q/${esc(id)}">Nova rua</a>`;
 }
 
 export function telaQuarteiroes(ctx) {
