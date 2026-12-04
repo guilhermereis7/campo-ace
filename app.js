@@ -1,9 +1,10 @@
-import { DEP, TIPOS, hojeISO, mecanico, larvicida, tratado, inspecionado, proxDeVisitas } from './logic.js';
+import { DEP, TIPOS, ATIVIDADES, hojeISO, mecanico, larvicida, tratado, inspecionado, proxDeVisitas, ordemQuart, folhas, totais, concluidosPorFolha } from './logic.js';
 import { migrarV1, mesclarArquivo } from './modelo.js';
-import { proximaAmostra } from './registro.js';
+import { proximaAmostra, linhaDaVisita } from './registro.js';
 import { abrir, getAll, put, putMany, substituirTudo, V2 } from './db.js';
 import { telaMapa } from './mapa.js';
-import { telaQuarteirao, telaQuarteiroes } from './quarteirao.js';
+import { telaQuarteirao, telaQuarteiroes, endereco } from './quarteirao.js';
+import { telaFicha, gpsLigar, gpsDesligar, SIT_NOME } from './ficha.js';
 
 const CFG0 = { agente: '', categoria: 'BIR', zona: 'URBANA', tipoLoc: '1-sede', linhasFolha: 18, proxAmostra: 1, ultimoBackup: '' };
 
@@ -59,17 +60,27 @@ async function somarArquivo(arq) {
 
 // ---------- rotas ----------
 const view = $('#view');
-const ctx = { S, view, ir: h => (location.hash === h ? rota() : (location.hash = h)), toast, esc, br, salvar, recarregar };
-const TELAS = { dados: telaDados, mapa: telaMapa, q: telaQuarteirao, quart: telaQuarteiroes };
+let diaSel = hojeISO(); // dia mostrado em Hoje e Folha; visitas novas entram nele
+const ctx = { S, view, ir: h => (location.hash === h ? rota() : (location.hash = h)), toast, esc, br, salvar, recarregar,
+  salvarCfg, dia: () => diaSel };
+const TELAS = {
+  hoje: telaHoje, folha: telaFolha, dados: telaDados, mapa: telaMapa, q: telaQuarteirao, quart: telaQuarteiroes,
+  imovel: (c, _novo, qid) => telaFicha(c, 'novo', qid),
+  visita: (c, a, b) => (a === 'nova' ? telaFicha(c, 'visita', b) : telaFicha(c, 'editar', a)),
+};
+view.addEventListener('change', e => {
+  if (e.target.id === 'dsel') { diaSel = e.target.value || hojeISO(); rota(); }
+});
 function rota() {
   const [r, ...args] = (location.hash.slice(1) || 'hoje').split('/');
-  const aba = { q: 'mapa' }[r] || r;
+  const aba = { q: 'mapa', imovel: 'mapa', visita: 'mapa' }[r] || r;
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + aba));
   $('#mapwrap').hidden = r !== 'mapa';
   view.className = r;
-  $('#sub').textContent = S.bairro ? `· ${S.bairro.nome} ${S.bairro.codigo}` : '';
-  // shortcut: Hoje, Folha e a ficha do imóvel voltam na Task 8 do plano v2
-  (TELAS[r] || (() => { view.innerHTML = '<p class="nota">Tela em reconstrução (v2).</p>'; }))(ctx, ...args);
+  const d = S.dias[diaSel];
+  $('#sub').textContent = `· ${br(diaSel).slice(0, 5)}${S.bairro ? ' · ' + S.bairro.nome : ''}${d ? ' · ciclo ' + d.ciclo : ''}`;
+  if (r === 'imovel' || r === 'visita') gpsLigar(); else gpsDesligar();
+  (TELAS[r] || telaHoje)(ctx, ...args);
   window.scrollTo(0, 0);
 }
 
@@ -118,7 +129,7 @@ async function importarBairro(file) {
   const d = await lerJSON(file);
   try { await somarArquivo(d || {}); } catch (e) { return alert(e.message); }
   toast(`Arquivo somado: ${Object.keys(S.quarteiroes).length} quarteirões`);
-  telaDados();
+  rota();
 }
 
 async function carregarBairro(arquivo) {
@@ -128,7 +139,7 @@ async function carregarBairro(arquivo) {
     await somarArquivo(await r.json());
     toast(`Bairro carregado: ${Object.keys(S.quarteiroes).length} quarteirões`);
   } catch (e) { alert('Não foi possível carregar o bairro (' + e.message + '). Precisa de internet na primeira vez.'); }
-  telaDados();
+  rota();
 }
 
 async function telaDados() {
@@ -173,7 +184,7 @@ async function telaDados() {
   });
 }
 
-// ---------- Folha (formulário oficial): reaproveitado na tela Folha da Task 8 ----------
+// ---------- Folha (formulário oficial) ----------
 const X = b => (b ? 'X' : '');
 const z = x => (Number(x) ? x : '');
 const COLS = [
@@ -232,6 +243,84 @@ function verso(t, concl, titulo) {
       `${t.quarteiroes.length}${t.quarteiroes.length ? ' (' + t.quarteiroes.join(', ') + ')' : ''}`,
       `${concl.length}${concl.length ? ' (' + concl.join(', ') + ')' : ''}`])}
   </div>`;
+}
+
+// Visitas de um dia em ordem de registro, já como linhas da folha.
+const visitasDoDia = data => Object.values(S.visitas).filter(v => v.data === data).sort((a, b) => a.criado - b.criado);
+const linhaDe = v => {
+  const im = S.imoveis[v.imovelId] || { rua: '?', numero: '', seq: '', compl: '', tipo: '' };
+  return linhaDaVisita(v, im, S.quarteiroes[im.quarteiraoId]);
+};
+const linhasFolha = () => Math.max(1, Number(S.cfg.linhasFolha) || 18);
+const backupAtrasado = () => Object.keys(S.visitas).length
+  && (!S.cfg.ultimoBackup || (Date.now() - new Date(S.cfg.ultimoBackup)) / 864e5 > 7);
+
+// ---------- Hoje ----------
+async function telaHoje() {
+  const d = S.dias[diaSel];
+  const ult = Object.values(S.dias).sort((a, b) => b.data.localeCompare(a.data))[0];
+  const b = d || { ciclo: ult?.ciclo || '', atividade: ATIVIDADES.includes(ult?.atividade) ? ult.atividade : ATIVIDADES[0] };
+  const vs = visitasDoDia(diaSel);
+  const qsHoje = [...new Set(vs.map(v => S.imoveis[v.imovelId]?.quarteiraoId).filter(Boolean))]
+    .map(id => S.quarteiroes[id]).filter(Boolean).sort((x, y) => ordemQuart(x.num, y.num));
+  const disp = S.bairro ? [] : await fetch('bairros/index.json').then(r => r.json()).catch(() => []);
+  view.innerHTML = `
+    ${backupAtrasado() ? `<p class="aviso">Último backup: ${S.cfg.ultimoBackup ? br(S.cfg.ultimoBackup) : 'nunca'}. <a href="#dados">Fazer backup</a></p>` : ''}
+    ${S.bairro ? `<p class="card cab"><b>${esc(S.bairro.nome)}</b> · localidade ${esc(S.bairro.codigo)}</p>` : `
+      <p class="card aviso">Nenhum bairro neste celular.</p>
+      ${disp.map(x => `<button class="prim grande" data-bairro="${esc(x.arquivo)}">Carregar ${esc(x.nome)} (${esc(x.codigo)})</button>`).join('')}
+      <label class="btn grande" for="impb">Importar arquivo do bairro</label>
+      <input type="file" id="impb" accept=".json,application/json" hidden>`}
+    <label class="linha">Dia <input type="date" id="dsel" value="${diaSel}"></label>
+    ${d ? `<div class="card cab">Ciclo/ano <b>${esc(d.ciclo)}</b> · Atividade <b>${esc(d.atividade)}</b>
+      <button class="link" id="editcab">editar</button></div>` : ''}
+    <form id="cab" class="card" ${d ? 'hidden' : ''}>
+      <h2>${d ? 'Cabeçalho do dia' : 'Começar o dia ' + br(diaSel)}</h2>
+      <label>Ciclo/ano <input name="ciclo" value="${esc(b.ciclo)}" placeholder="ex.: 6/2026" required></label>
+      <label>Atividade <select name="atividade">${ATIVIDADES.map(a => `<option ${a === b.atividade ? 'selected' : ''}>${a}</option>`).join('')}</select></label>
+      <button class="prim grande">${d ? 'Salvar cabeçalho' : 'Começar'}</button>
+    </form>
+    ${d && S.bairro ? `<a class="btn prim grande" href="#mapa">Escolher quarteirão no mapa</a>
+      ${qsHoje.length ? `<p>Quarteirões de hoje: ${qsHoje.map(q => `<a href="#q/${esc(q.id)}">Q${esc(q.num)}</a>`).join(' · ')}</p>` : ''}
+      <h2>${vs.length} visita(s) · ${Math.ceil(vs.length / linhasFolha())} folha(s)</h2>
+      <ol class="lista" reversed>${vs.slice().reverse().map(v => {
+        const im = S.imoveis[v.imovelId];
+        const q = im && S.quarteiroes[im.quarteiraoId];
+        return `<li><a href="#visita/${esc(v.id)}">Q${esc(q?.num ?? '?')} · ${esc(im ? endereco(im) : '?')} · ${esc(im?.tipo)}
+          <span class="pend ${v.situacao}">${SIT_NOME[v.situacao]}</span></a></li>`;
+      }).join('')}</ol>` : ''}`;
+  view.querySelector('#editcab')?.addEventListener('click', () => { view.querySelector('#cab').hidden = false; });
+  view.querySelectorAll('[data-bairro]').forEach(x => x.addEventListener('click', () => carregarBairro(x.dataset.bairro)));
+  view.querySelector('#impb')?.addEventListener('change', e => e.target.files[0] && importarBairro(e.target.files[0]));
+  view.querySelector('#cab').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target));
+    const dia = { ...d, ciclo: f.ciclo.trim(), atividade: f.atividade, data: diaSel,
+      codLoc: S.bairro?.codigo || '', nomeLoc: S.bairro?.nome || '' };
+    await put('dias', dia);
+    S.dias[diaSel] = dia;
+    rota();
+  });
+}
+
+// ---------- Folha do dia ----------
+function telaFolha() {
+  const d = S.dias[diaSel];
+  const vs = visitasDoDia(diaSel).map(linhaDe);
+  const fs = folhas(vs, linhasFolha());
+  const concl = Object.values(S.situacoes).filter(s => s.concluidoEm === diaSel && s.ciclo === d?.ciclo)
+    .map(s => S.quarteiroes[s.quarteiraoId]?.num).filter(Boolean).sort(ordemQuart);
+  const cpf = concluidosPorFolha(fs, concl);
+  const bb = S.bairro || {};
+  const cab = d ? `<p class="cabf">Data <b>${br(d.data)}</b> · Localidade <b>${esc(bb.codigo)} ${esc(bb.nome)}</b> · Ciclo/ano <b>${esc(d.ciclo)}</b>
+    · Atividade <b>${esc(d.atividade)}</b> · ${esc(bb.municipio)} – ${esc(bb.codMun)} · Categoria ${esc(S.cfg.categoria)} · Zona ${esc(S.cfg.zona)} · Tipo ${esc(S.cfg.tipoLoc)}</p>` : '';
+  view.innerHTML = `<label class="linha">Dia <input type="date" id="dsel" value="${diaSel}"></label>
+    ${!vs.length ? '<p>Nenhuma visita registrada neste dia.</p>' : fs.map((f, i) => {
+      const t = totais(f);
+      return `<section class="folha"><h2>Folha nº ${i + 1} de ${fs.length}</h2>${cab}${tabela(f, t)}
+        ${verso(t, cpf[i], `Verso da folha ${i + 1} — Resumo do trabalho de campo`)}</section>`;
+    }).join('')}
+    ${fs.length > 1 ? `<section class="folha"><h2>Total do dia inteiro (referência)</h2>${verso(totais(vs), concl, 'Dia inteiro')}</section>` : ''}`;
 }
 
 // ---------- início ----------

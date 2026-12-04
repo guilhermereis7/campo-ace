@@ -1,0 +1,260 @@
+// Ficha do imóvel e da visita: cadastro (rua do quarteirão, nº, seq/compl automáticos, tipo), situação e inspeção.
+import { DEP, TIPOS, turno } from './logic.js';
+import { normalizar } from './modelo.js';
+import { proximoSeqCompl, proximaAmostra, faixaAmostras, passoGramas, validarImovel } from './registro.js';
+import { endereco } from './quarteirao.js';
+import { del } from './db.js';
+
+export const TIPO_NOME = { R: 'Residencial', C: 'Comércio', TB: 'Terreno baldio', PE: 'Ponto estratégico', O: 'Outro' };
+export const SIT_NOME = { I: 'Inspecionado', F: 'Fechado', R: 'Recusado' };
+const LEGENDA = {
+  A1: "Caixa d'água elevada (consumo humano)", A2: 'Outros armazenamentos baixos (consumo humano)',
+  B: 'Pequenos depósitos móveis', C: 'Depósitos fixos', D1: 'Pneus e materiais rodantes',
+  D2: 'Lixo, sucata, entulho', E: 'Depósitos naturais (bromélias etc.)',
+};
+const MOTIVOS = ['íngreme', 'cachorro', 'perigoso', 'outro'];
+const n = x => Number(x) || 0;
+const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const virgula = g => String(g).replace('.', ',');
+
+// ---------- GPS: liga só na ficha, nunca trava o salvar ----------
+let fix = null, gpsWatch = null;
+export function gpsLigar() {
+  if (gpsWatch != null || !navigator.geolocation) return;
+  gpsWatch = navigator.geolocation.watchPosition(
+    p => { fix = { lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy), t: Date.now() }; },
+    () => {}, { enableHighAccuracy: true, maximumAge: 15000 });
+}
+export function gpsDesligar() {
+  if (gpsWatch != null) navigator.geolocation.clearWatch(gpsWatch);
+  gpsWatch = null;
+}
+function gpsDepois({ S, salvar }, id) {
+  navigator.geolocation?.getCurrentPosition(p => {
+    const im = S.imoveis[id];
+    if (!im || im.lat != null) return;
+    salvar('imoveis', { ...im, lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy) });
+  }, () => {}, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+}
+
+const cnt = (k, rotulo, val) => `<div class="cnt"><span>${rotulo}</span>
+  <button type="button" data-k="${k}" data-d="-1" aria-label="menos ${rotulo}">−</button>
+  <output data-o="${k}">${n(val)}</output>
+  <button type="button" data-k="${k}" data-d="1" aria-label="mais ${rotulo}">+</button></div>`;
+const nota = (nome, val) => `<div class="seg" data-seg="${nome}">${[1, 2, 3, 4, 5].map(i =>
+  `<button type="button" data-v="${i}" class="${i === val ? 'on' : ''}">${i}</button>`).join('')}</div>`;
+
+// Ruas do quarteirão primeiro, depois as do bairro, sem repetir.
+function ruasPara(S, q) {
+  const vistos = new Set(), out = [];
+  const bairro = [...Object.values(S.quarteiroes).flatMap(x => x.ruas), ...Object.values(S.imoveis).map(i => i.rua)]
+    .sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  for (const r of [...q.ruas, ...bairro]) {
+    const k = normalizar(r);
+    if (k && !vistos.has(k)) { vistos.add(k); out.push(r); }
+  }
+  return out;
+}
+
+export function telaFicha(ctx, modo, id) {
+  const { S, view, ir, toast, esc, br, salvar } = ctx;
+  let im, orig = null;
+  if (modo === 'novo') {
+    const qn = S.quarteiroes[id];
+    if (!qn) return ir('#mapa');
+    im = { id: null, bairroId: qn.bairroId, quarteiraoId: qn.id, rua: '', numero: '', seq: '', compl: '', tipo: 'R',
+      lat: null, lng: null, acc: null, seguranca: null, segMotivos: [], moradores: null, obs: '', criado: null };
+  } else if (modo === 'visita') im = S.imoveis[id];
+  else { orig = S.visitas[id]; im = orig && S.imoveis[orig.imovelId]; }
+  const q = im && S.quarteiroes[im.quarteiraoId];
+  if (!im || !q) return ir('#hoje');
+  const dia = S.dias[orig ? orig.data : ctx.dia()];
+  if (!dia) { toast('Comece o dia primeiro'); return ir('#hoje'); }
+  im = structuredClone(im);
+  const v = orig ? structuredClone(orig) : { situacao: null, dep: {}, amostras: [], elim: 0, tratado: false, mec: false, mecQtde: 0,
+    larv: false, larvQtde: 0, larvGramas: 0, limpeza: null, achado: '' };
+  let dupPendente = false;
+
+  view.innerHTML = `<form id="ficha" autocomplete="off">
+    <h2>${modo === 'novo' ? 'Novo imóvel' : modo === 'editar' ? 'Editar visita' : 'Visita'} · Q${esc(q.num)} <small class="fixo">${br(dia.data)}</small></h2>
+    ${modo === 'novo' ? '' : `<p class="card cab"><b id="resumo">${esc(endereco(im))}</b> · ${esc(im.tipo)}
+      <button type="button" class="link" id="editcad">editar cadastro</button></p>`}
+    <section id="cad" ${modo === 'novo' ? '' : 'hidden'}>
+      <label>Rua <input name="rua" value="${esc(im.rua)}" placeholder="Digite o começo do nome"></label>
+      <div id="sugest" class="sugest"></div>
+      <label>Nº <input name="numero" value="${esc(im.numero)}" placeholder="ou S/N"></label>
+      <div id="dup" class="card aviso" hidden></div>
+      <p class="nota" id="sc"></p>
+      <label>Tipo <select name="tipo">${TIPOS.map(t => `<option value="${t}" ${t === im.tipo ? 'selected' : ''}>${t} — ${TIPO_NOME[t]}</option>`).join('')}</select></label>
+    </section>
+    <p class="rot">Situação</p>
+    <div class="seg sit">
+      <button type="button" data-sit="F" class="${v.situacao === 'F' ? 'on' : ''}">Fechado</button>
+      <button type="button" data-sit="R" class="${v.situacao === 'R' ? 'on' : ''}">Recusado</button>
+      <button type="button" data-sit="I" class="${v.situacao === 'I' ? 'on' : ''}">Inspecionar</button>
+    </div>
+    <fieldset id="insp" ${v.situacao === 'I' ? '' : 'hidden'}>
+      <p class="rot">Depósitos inspecionados <button type="button" class="link" id="leg">legenda</button></p>
+      <ul class="leg" id="legenda" hidden>${DEP.map(k => `<li><b>${k}</b> ${LEGENDA[k]}</li>`).join('')}</ul>
+      <div class="cnts">${DEP.map(k => cnt('dep.' + k, k, v.dep?.[k])).join('')}</div>
+      <p class="rot">Amostras</p>
+      <div class="cnt"><span>Tubitos</span>
+        <button type="button" id="amMenos" aria-label="remover a última amostra">−</button>
+        <output id="amQt">0</output>
+        <button type="button" id="amMais" aria-label="acrescentar amostra">+</button></div>
+      <p class="nota" id="amInfo"></p>
+      <p class="rot">Tratamento</p>
+      ${cnt('elim', 'Eliminados', v.elim)}
+      <label class="chk"><input type="checkbox" id="trat" ${v.tratado ? 'checked' : ''}> Imóvel tratado</label>
+      <div id="tratbox" class="sub" ${v.tratado ? '' : 'hidden'}>
+        <label class="chk"><input type="checkbox" id="mec" ${v.mec ? 'checked' : ''}> Mecânico</label>
+        <div id="mecbox" ${v.mec ? '' : 'hidden'}>${cnt('mecQtde', 'Dep. tratados', v.mecQtde)}</div>
+        <label class="chk"><input type="checkbox" id="larv" ${v.larv ? 'checked' : ''}> Larvicida</label>
+        <div id="larvbox" ${v.larv ? '' : 'hidden'}>${cnt('larvQtde', 'Dep. tratados', v.larvQtde)}
+          <div class="cnt"><span>Gramas</span>
+            <button type="button" data-g="-1" aria-label="menos meio grama">−</button>
+            <output id="gTxt">${virgula(n(v.larvGramas))}</output>
+            <button type="button" data-g="1" aria-label="mais meio grama">+</button></div></div>
+      </div>
+      <p class="rot">Limpeza do imóvel (1 ruim · 5 ótima)</p>${nota('limpeza', v.limpeza)}
+      <p class="rot">Segurança (1 perigoso · 5 tranquilo)</p>${nota('seguranca', im.seguranca)}
+      <div class="motivos">${MOTIVOS.map(m => `<label class="chk"><input type="checkbox" name="mot" value="${m}" ${im.segMotivos?.includes(m) ? 'checked' : ''}> ${m}</label>`).join('')}</div>
+      <p class="rot">Moradores (1 difíceis · 5 receptivos)</p>${nota('moradores', im.moradores)}
+      <label>O que foi encontrado <textarea name="achado" rows="3">${esc(v.achado)}</textarea></label>
+      <button type="button" class="prim grande" id="salvar">Salvar</button>
+    </fieldset>
+    <div class="acoes">
+      ${orig ? '<button type="button" class="perigo" id="excluir">Excluir esta visita</button>' : ''}
+      <a class="btn" href="#q/${esc(q.id)}">Cancelar</a>
+    </div>
+  </form>`;
+
+  const form = view.querySelector('#ficha');
+  const el = form.elements;
+  const $ = s => form.querySelector(s);
+  const scTxt = () => { $('#sc').textContent = [im.seq && `Sequência ${im.seq}`, im.compl && `Complemento ${im.compl}`].filter(Boolean).join(' · '); };
+  const proxAm = () => Math.max(proximaAmostra(S.cfg.proxAmostra, Object.values(S.visitas)), ...v.amostras.map(a => a + 1));
+  const amostras = () => {
+    const f = faixaAmostras(v.amostras);
+    $('#amQt').textContent = f.tubitos;
+    $('#amInfo').textContent = (f.tubitos ? `Inicial ${f.ini} · Final ${f.fim} · ` : '') + `Próxima: ${proxAm()}`;
+  };
+  scTxt();
+  amostras();
+
+  // Endereço já cadastrado no bairro: o agente escolhe sequência, complemento ou o mesmo imóvel.
+  const checarDup = () => {
+    if (modo !== 'novo') return;
+    im.seq = ''; im.compl = '';
+    const doBairro = Object.values(S.imoveis).filter(i => i.bairroId === im.bairroId);
+    const r = el.rua.value.trim() && el.numero.value.trim() ? proximoSeqCompl(doBairro, el.rua.value, el.numero.value) : { existe: false };
+    dupPendente = r.existe;
+    $('#dup').hidden = !r.existe;
+    if (r.existe) {
+      $('#dup').innerHTML = `<b>Endereço já cadastrado.</b> Este imóvel é:
+        <div class="g2"><button type="button" data-sc="seq" data-n="${r.seq}">Sequência ${r.seq}</button>
+        <button type="button" data-sc="compl" data-n="${r.compl}">Complemento ${r.compl}</button></div>
+        <button type="button" id="mesmo">É o mesmo imóvel</button>`;
+    }
+    scTxt();
+  };
+  // Sugestões de rua: cada pedaço digitado casa com o começo de uma palavra, sem acento ("be" → Bento Gonçalves).
+  const todas = ruasPara(S, q);
+  const sugerir = () => {
+    const t = normalizar(el.rua.value).split(' ').filter(Boolean);
+    const m = t.length ? todas.filter(r => { const ws = normalizar(r).split(' '); return t.every(p => ws.some(w => w.startsWith(p))); }) : [];
+    const exato = m.length === 1 && normalizar(m[0]) === normalizar(el.rua.value);
+    $('#sugest').innerHTML = !t.length || exato ? ''
+      : m.slice(0, 6).map(r => `<button type="button" data-rua="${esc(r)}">${esc(r)}</button>`).join('')
+        || '<p class="nota">Rua nova: será incluída no quarteirão.</p>';
+  };
+  el.rua.addEventListener('input', sugerir);
+  el.numero.addEventListener('change', checarDup);
+  el.rua.addEventListener('change', checarDup);
+
+  const ler = () => {
+    im.rua = el.rua.value.trim(); im.numero = el.numero.value.trim(); im.tipo = el.tipo.value;
+    im.segMotivos = [...form.querySelectorAll('[name=mot]:checked')].map(c => c.value);
+    v.achado = el.achado.value.trim();
+  };
+
+  async function gravar(sit) {
+    ler();
+    const erro = validarImovel(im);
+    if (erro) { $('#cad').hidden = false; toast(erro); return; }
+    if (dupPendente) { toast('Escolha: Sequência, Complemento ou É o mesmo imóvel'); return; }
+    const novo = !im.id;
+    if (novo) {
+      im.id = novoId(); im.criado = Date.now();
+      if (fix && Date.now() - fix.t < 60000) Object.assign(im, { lat: fix.lat, lng: fix.lng, acc: fix.acc });
+    }
+    await salvar('imoveis', im);
+    if (!q.ruas.some(r => normalizar(r) === normalizar(im.rua))) await salvar('quarteiroes', { ...S.quarteiroes[q.id], ruas: [...q.ruas, im.rua] });
+    const insp = sit === 'I';
+    const visita = { ...v, id: orig?.id || novoId(), bairroId: im.bairroId, imovelId: im.id, data: dia.data,
+      criado: orig?.criado || Date.now(), agente: orig?.agente ?? (S.cfg.agente || ''), atividade: orig?.atividade || dia.atividade,
+      hora: orig?.hora || turno(), situacao: sit,
+      ...(insp ? { tratado: v.tratado, mec: v.tratado && v.mec, larv: v.tratado && v.larv }
+        : { dep: {}, amostras: [], elim: 0, tratado: false, mec: false, mecQtde: 0, larv: false, larvQtde: 0, larvGramas: 0, limpeza: null }) };
+    await salvar('visitas', visita);
+    const prox = Math.max(0, ...visita.amostras) + 1;
+    if (prox > n(S.cfg.proxAmostra)) { S.cfg.proxAmostra = prox; await ctx.salvarCfg(); }
+    if (novo && im.lat == null) gpsDepois(ctx, im.id);
+    toast(`Salvo: ${endereco(im)} · ${SIT_NOME[sit]}${novo && im.lat == null ? ' (sem GPS ainda)' : ''}`);
+    ir(`#q/${q.id}`);
+  }
+
+  form.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.sit) {
+      if (b.dataset.sit !== 'I') return gravar(b.dataset.sit);
+      v.situacao = 'I';
+      form.querySelectorAll('[data-sit]').forEach(x => x.classList.toggle('on', x === b));
+      $('#insp').hidden = false;
+    } else if (b.dataset.k) {
+      const ks = b.dataset.k.split('.');
+      const alvo = ks.length > 1 ? (v[ks[0]] ||= {}) : v;
+      const k = ks.at(-1);
+      alvo[k] = Math.max(0, n(alvo[k]) + Number(b.dataset.d));
+      form.querySelector(`[data-o="${b.dataset.k}"]`).textContent = alvo[k];
+    } else if (b.dataset.g) {
+      v.larvGramas = passoGramas(v.larvGramas, Number(b.dataset.g));
+      $('#gTxt').textContent = virgula(v.larvGramas);
+    } else if (b.dataset.v) {
+      const nome = b.parentElement.dataset.seg;
+      (nome === 'limpeza' ? v : im)[nome] = Number(b.dataset.v);
+      b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    } else if (b.dataset.rua) {
+      el.rua.value = b.dataset.rua;
+      $('#sugest').innerHTML = '';
+      checarDup();
+      el.numero.focus();
+    } else if (b.dataset.sc) {
+      im[b.dataset.sc] = b.dataset.n;
+      dupPendente = false;
+      $('#dup').hidden = true;
+      scTxt();
+    } else if (b.id === 'mesmo') {
+      const doBairro = Object.values(S.imoveis).filter(i => i.bairroId === im.bairroId);
+      const mesmo = doBairro.filter(i => normalizar(i.rua) === normalizar(el.rua.value) && normalizar(i.numero) === normalizar(el.numero.value))
+        .sort((a, b2) => n(a.seq) - n(b2.seq) || n(a.compl) - n(b2.compl))[0];
+      if (mesmo) ir(`#visita/nova/${mesmo.id}`); else checarDup();
+    } else if (b.id === 'amMais') { v.amostras.push(proxAm()); amostras(); }
+    else if (b.id === 'amMenos') { v.amostras.pop(); amostras(); }
+    else if (b.id === 'leg') $('#legenda').hidden = !$('#legenda').hidden;
+    else if (b.id === 'editcad') $('#cad').hidden = false;
+    else if (b.id === 'salvar') gravar('I');
+    else if (b.id === 'excluir') {
+      if (!confirm(`Excluir a visita de ${br(orig.data)} em ${endereco(im)}?`)) return;
+      del('visitas', orig.id).then(() => { delete S.visitas[orig.id]; toast('Visita excluída'); ir(`#q/${q.id}`); });
+    }
+  });
+  form.addEventListener('change', e => {
+    const id2 = e.target.id;
+    if (id2 === 'trat') { v.tratado = e.target.checked; $('#tratbox').hidden = !v.tratado; }
+    if (id2 === 'mec') { v.mec = e.target.checked; $('#mecbox').hidden = !v.mec; }
+    if (id2 === 'larv') { v.larv = e.target.checked; $('#larvbox').hidden = !v.larv; }
+  });
+  form.addEventListener('submit', e => e.preventDefault());
+}
