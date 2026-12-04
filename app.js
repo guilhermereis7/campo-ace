@@ -159,8 +159,7 @@ async function carregarBairro(arquivo) {
     const r = await fetch('bairros/' + arquivo);
     if (!r.ok) throw new Error('não encontrado');
     const a = await r.json();
-    const novo = S.bairro && a.bairro?.id !== S.bairro.id && !S.bairros[a.bairro?.id];
-    if (novo && !confirm(`Adicionar o bairro ${a.bairro?.nome} a este celular? O ${S.bairro.nome} continua guardado; você troca de bairro aqui na aba Dados.`)) return;
+    // adicionar bairro não apaga nada: sem pergunta; os outros continuam guardados e a troca fica na aba Dados
     await somarArquivo({ ...a, trocar: a.bairro?.id !== S.bairro?.id });
     toast(`Trabalhando em ${S.bairro?.nome}: ${Object.keys(S.quarteiroes).length} quarteirões`);
   } catch (e) { alert('Não foi possível carregar o bairro (' + e.message + '). Precisa de internet na primeira vez.'); }
