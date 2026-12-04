@@ -167,8 +167,8 @@ function popupQuarteirao(q, ims) {
   const tempo = r.minutos == null ? '<i>disponível depois da primeira conclusão</i>'
     : r.minutos >= 60 ? `${Math.floor(r.minutos / 60)} h ${r.minutos % 60} min` : `${r.minutos} min`;
   return `<div class="pop"><div class="qgrande">Q${esc(q.num)}</div>
-    <p><b>${r.total} ${r.total === 1 ? 'imóvel' : 'imóveis'}</b>${q.imoveisCroqui ? ` · croqui: ${esc(q.imoveisCroqui)}` : ''}</p>
-    <ul>${Object.entries(r.porTipo).sort((a, b) => b[1] - a[1]).map(([t, k]) => `<li>${esc(TIPO_NOME[t] || t)}: ${k}</li>`).join('')}</ul>
+    <p>Croqui: <b>${esc(q.imoveisCroqui ?? '?')}</b> imóveis · Cadastrados: <b>${r.total}</b></p>
+    <ul>${Object.entries(r.porTipo).sort((a, b) => b[1] - a[1]).map(([t, k]) => `<li title="${esc(TIPO_NOME[t] || '')}">${esc(t)}: ${k}</li>`).join('')}</ul>
     <p>Tempo estimado: ${tempo}</p><ul>${notasTxt(r)}</ul>
     <p>Dificuldade: ${esc(q.dificuldade || 'não informada')}</p></div>`;
 }
@@ -184,7 +184,7 @@ function desenhar(enquadrar) {
     L.polygon(q.contorno, { color: COR_SIT[ix.situacao(q.id, ciclo)], weight: 3, fillOpacity: 0.1 })
       .bindTooltip(esc(q.num), { permanent: true, direction: 'center', className: 'qnum' })
       .bindPopup(() => popupQuarteirao(q, ix.imoveis(q.id)) + `
-        <a class="btn prim" href="#q/${esc(q.id)}">Trabalhar neste quarteirão</a>
+        <a class="btn prim" href="#q/${esc(q.id)}">Ver quarteirão</a>
         <button class="link" data-edit="${esc(q.id)}">Ajustar contorno</button>`)
       .addTo(contornos);
   }
