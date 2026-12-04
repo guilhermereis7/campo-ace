@@ -74,3 +74,14 @@ test('ponto do imóvel vai para a beira do quarteirão mais próxima', async () 
   const [lat2, lng2] = naBorda(quadra, ...pt(50, -10)); // fora, do lado sul
   assert.ok(Math.abs(lat2) < 1e-7 && Math.abs(lng2 - 50 * M) < 1e-7);
 });
+
+test('sem referência na rua: imóveis espalhados pelo trecho da rua junto ao quarteirão, em ordem de nº', async () => {
+  const { posicoesNoTrecho } = await import('../registro.js');
+  const geo = [{ nome: 'Rua Sul', linha: [pt(-50, 0), pt(150, 0)] }, { nome: 'Rua Leste', linha: [pt(100, 0), pt(100, 100)] }];
+  const ims = [{ id: 'b', rua: 'Rua Sul', numero: '320' }, { id: 'a', rua: 'Rua Sul', numero: '45' }, { id: 'c', rua: 'rua sul', numero: '313' }];
+  const p = posicoesNoTrecho(quadra, geo, 'Rua Sul', ims);
+  const x = id => p[id][1] / M, y = id => p[id][0] / M;
+  for (const id of ['a', 'b', 'c']) assert.ok(Math.abs(y(id)) < 0.01);  // na beira sul do quarteirão, não no trecho fora dele
+  assert.ok(Math.abs(x('a') - 25) < 0.5 && Math.abs(x('c') - 50) < 0.5 && Math.abs(x('b') - 75) < 0.5);
+  assert.deepEqual(posicoesNoTrecho(quadra, geo, 'Rua Inexistente', ims), {});
+});

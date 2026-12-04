@@ -1,8 +1,8 @@
 // Mapa do bairro: satélite (só com sinal) ou ruas (com cache offline), contornos dos quarteirões e imóveis.
 import { ordemQuart } from './logic.js';
 import { COR_SIT, cicloAtual, corImovel, endereco, indice } from './quarteirao.js';
-import { ruasDoContorno } from './registro.js';
-import { unirRuas } from './modelo.js';
+import { ruasDoContorno, estimarPosicao, naBorda, posicoesNoTrecho } from './registro.js';
+import { normalizar, unirRuas } from './modelo.js';
 
 const SAT = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 const RUAS = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
@@ -124,6 +124,26 @@ function barra() {
   view.querySelector('#cancelc').addEventListener('click', fecharEdicao);
 }
 
+// Imóveis sem posição salva: interpola pelo nº entre casas marcadas da rua; sem referência, espalha pelo trecho
+// da rua junto ao quarteirão. Só para mostrar (não grava): melhora sozinha quando outras casas ganham posição.
+function estimativas(S) {
+  const todos = Object.values(S.imoveis), saida = {}, semRef = {};
+  for (const im of todos) {
+    if (im.lat != null) continue;
+    const q = S.quarteiroes[im.quarteiraoId];
+    if (!(q?.contorno?.length > 2)) continue;
+    const e = estimarPosicao(todos.filter(i => i.bairroId === im.bairroId), im.rua, im.numero);
+    if (e) saida[im.id] = naBorda(q.contorno, e.lat, e.lng);
+    else (semRef[q.id + '|' + normalizar(im.rua)] ??= []).push(im);
+  }
+  for (const ims of Object.values(semRef)) {
+    const q = S.quarteiroes[ims[0].quarteiraoId];
+    const geo = S.bairros?.[q.bairroId]?.ruasGeo || S.bairro?.ruasGeo || [];
+    Object.assign(saida, posicoesNoTrecho(q.contorno, geo, ims[0].rua, ims));
+  }
+  return saida;
+}
+
 function desenhar(enquadrar) {
   const { S, esc, br } = ctxAtual;
   const ciclo = cicloAtual(S);
@@ -140,12 +160,15 @@ function desenhar(enquadrar) {
         <button class="link" data-edit="${esc(q.id)}">Ajustar contorno</button>`)
       .addTo(contornos);
   }
+  const est = estimativas(S);
   for (const im of Object.values(S.imoveis)) {
-    if (im.lat == null) continue;
+    const [lat, lng] = im.lat != null ? [im.lat, im.lng] : est[im.id] || [];
+    if (lat == null) continue;
+    const estimado = im.posEst || im.lat == null;
     const v = ix.ultima(im.id);
     const q = S.quarteiroes[im.quarteiraoId];
-    L.circleMarker([im.lat, im.lng], { radius: 8, color: '#000', weight: 2, dashArray: im.posEst ? '3 3' : null, fillColor: corImovel(im, v), fillOpacity: 0.95 })
-      .bindPopup(() => `<b>${esc(endereco(im))}</b><br>Q${esc(q?.num ?? '?')} · ${esc(im.tipo)}${v ? ` · última visita ${br(v.data)}` : ''}${im.posEst ? '<br><i>Posição estimada pelo nº</i>' : ''}<br>
+    L.circleMarker([lat, lng], { radius: 8, color: '#000', weight: 2, dashArray: estimado ? '3 3' : null, fillColor: corImovel(im, v), fillOpacity: 0.95 })
+      .bindPopup(() => `<b>${esc(endereco(im))}</b><br>Q${esc(q?.num ?? '?')} · ${esc(im.tipo)}${v ? ` · última visita ${br(v.data)}` : ''}${estimado ? '<br><i>Posição estimada pelo nº — toque em Reposicionar para acertar</i>' : ''}<br>
         <a href="#visita/nova/${esc(im.id)}">Visitar</a> · <button class="link" data-pos="${esc(im.id)}">Reposicionar</button> ·
         <a href="https://www.google.com/maps?q=${im.lat},${im.lng}" target="_blank" rel="noopener">Abrir no Google Maps</a>`)
       .addTo(pontos);

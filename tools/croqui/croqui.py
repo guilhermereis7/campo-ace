@@ -218,6 +218,57 @@ def alinhar(contornos, ruas, proj, d_viz=4, d_cruz=10, d_rua=6):
     return saida
 
 
+def encaixar(contornos, ruas, proj):
+    """Troca cada contorno desenhado à mão pelas faces da malha de ruas que ele cobre ({num: [(lat, lng)...]} → mesmo formato).
+    Face coberta por um só quarteirão (> 50%) vai inteira para ele; face dividida entre quarteirões é repartida pelos
+    desenhos, e a sobra vai para o vizinho que mais encosta nela; face com área que não é quarteirão (praça, terreno)
+    dá só a parte desenhada. Quarteirão sem face (borda do bairro) fica com alinhar() recortado pelos vizinhos."""
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+    M = {k: Polygon([proj.m(*p) for p in v]).buffer(0) for k, v in contornos.items()}
+    pedacos = {k: [] for k in M}
+    for f in faces(ruas, proj):
+        cob = {}
+        for k, m in M.items():
+            if f.intersects(m):
+                a = f.intersection(m).area
+                if a > 20 and (a / f.area > 0.15 or a / m.area > 0.1):
+                    cob[k] = a / f.area
+        if not cob:
+            continue
+        if len(cob) == 1 and next(iter(cob.values())) > 0.5:
+            pedacos[next(iter(cob))].append(f)
+            continue
+        usado, parte = Polygon(), {}
+        for k in sorted(cob, key=cob.get, reverse=True):
+            parte[k] = f.intersection(M[k]).difference(usado)
+            usado = usado.union(parte[k])
+        if sum(cob.values()) >= 0.5:  # sobra entre os desenhos: cada parte cresce 2 m por vez até cobrir a face
+            resto = f.difference(usado)
+            for _ in range(60):
+                if resto.area < 1:
+                    break
+                for k in parte:
+                    g = parte[k].buffer(2).intersection(resto)
+                    parte[k], resto = parte[k].union(g), resto.difference(g)
+        for k, p in parte.items():
+            pedacos[k].append(p)
+    novos = {}
+    for k, ps in pedacos.items():
+        u = unary_union(ps).buffer(0.5).buffer(-0.5) if ps else None
+        if u is None or u.is_empty or u.intersection(M[k]).area < 0.8 * M[k].area or u.area > 2.5 * M[k].area:
+            continue
+        novos[k] = max(getattr(u, "geoms", [u]), key=lambda g: g.area)  # partes soltas: fica a maior
+    sem_face = {k: v for k, v in contornos.items() if k not in novos}
+    if sem_face:
+        vizinhos = unary_union(list(novos.values()))
+        for k, pts in alinhar(sem_face, ruas, proj).items():
+            pol = Polygon([proj.m(*p) for p in pts]).buffer(0).difference(vizinhos)
+            if not pol.is_empty:
+                novos[k] = max(getattr(pol, "geoms", [pol]), key=lambda g: g.area)
+    return {k: [proj.ll(x, y) for x, y in list(p.simplify(0.2).exterior.coords)[:-1]] for k, p in novos.items()}
+
+
 def _contorno_latlng(pol, proj):
     if pol.geom_type != "Polygon":
         pol = max(pol.geoms, key=lambda g: g.area)  # shortcut: multipolígono vira a maior parte; ajuste no app (Plano 2)
@@ -308,15 +359,21 @@ def alinhar_manuais(config_path, quarteiroes_json):
     s, w, n, e = cfg["bbox"]
     proj = Projecao((s + n) / 2, (w + e) / 2)
     ruas = baixar_ruas(cfg["bbox"], os.path.join(raiz, cfg["cache"]))
-    novos = alinhar(qs, ruas, proj)
+    novos = encaixar(qs, ruas, proj)
     from shapely.geometry import Polygon
     saida = {}
     for num, pts in novos.items():
-        pol = Polygon([proj.m(*p) for p in pts])
-        if len(pts) < 3 or not pol.is_valid:  # alinhar cruzou o próprio contorno: fica o desenho original
+        pts = [(round(a, 7), round(o, 7)) for a, o in pts]
+        pol = Polygon([proj.m(*p) for p in pts]) if len(pts) > 2 else None
+        if pol is not None and not pol.is_valid:  # ponta quase encostando: conserta a forma
+            pol = pol.buffer(0)
+            pol = max(getattr(pol, "geoms", [pol]), key=lambda g: g.area)
+            pts = [tuple(round(c, 7) for c in proj.ll(x, y)) for x, y in list(pol.exterior.coords)[:-1]]
+            pol = Polygon([proj.m(*p) for p in pts])
+        if pol is None or not pol.is_valid:  # não deu para encaixar: fica o desenho original
             print("mantido sem alinhar (contorno ficaria inválido):", num)
             pts = qs[num]
-        saida[num] = [[round(a, 6), round(o, 6)] for a, o in pts]
+        saida[num] = [list(p) for p in pts]
     with open(os.path.join(raiz, cfg["manuais"]), "w", encoding="utf-8") as f:
         json.dump(saida, f, ensure_ascii=False, separators=(",", ":"))
     return qs, saida

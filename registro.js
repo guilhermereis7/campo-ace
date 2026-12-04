@@ -75,6 +75,35 @@ export function naBorda(contorno, lat, lng) {
   return P.ll(pertoNaBorda(lados(contorno.map(P.m)), P.m([lat, lng])).q);
 }
 
+// Sem casa de referência na rua: espalha os imóveis dela, em ordem de nº, pelo trecho da rua junto ao quarteirão.
+// shortcut: não se sabe de que ponta a numeração começa; a interpolação (estimarPosicao) substitui quando houver 2 casas marcadas.
+export function posicoesNoTrecho(contorno, ruasGeo, rua, imoveis, tol = 15) {
+  const P = plano(contorno[0]), ls = lados(contorno.map(P.m)), r = normalizar(rua), trecho = [];
+  for (const { nome, linha } of ruasGeo) {
+    if (normalizar(nome) !== r) continue;
+    const pts = linha.map(P.m);
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [a, b] = [pts[i], pts[i + 1]], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1])));
+      for (let k = 0; k <= n; k++) {
+        const t = k / n, perto = pertoNaBorda(ls, [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
+        if (perto.d <= tol) trecho.push(perto.q);
+      }
+    }
+  }
+  if (!trecho.length) return {};
+  const acum = [0];
+  for (let i = 1; i < trecho.length; i++) acum.push(acum[i - 1] + Math.hypot(trecho[i][0] - trecho[i - 1][0], trecho[i][1] - trecho[i - 1][1]));
+  const num = x => { const n = parseInt(String(x), 10); return Number.isNaN(n) ? Infinity : n; };
+  const da = imoveis.filter(i => normalizar(i.rua) === r).sort((a, b) => num(a.numero) - num(b.numero));
+  const saida = {};
+  da.forEach((im, k) => {
+    const alvo = acum.at(-1) * (k + 1) / (da.length + 1), i = Math.max(1, acum.findIndex(d => d >= alvo));
+    const t = acum[i] === acum[i - 1] ? 0 : (alvo - acum[i - 1]) / (acum[i] - acum[i - 1]), [p, q] = [trecho[i - 1], trecho[i] || trecho[0]];
+    saida[im.id] = P.ll([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]);
+  });
+  return saida;
+}
+
 // Ruas do quarteirão: as que acompanham a borda por min metros ou mais (esquina só encosta na ponta).
 // Mesma regra de ruas_do_quarteirao() em tools/croqui/croqui.py.
 export function ruasDoContorno(contorno, ruasGeo, tol = 15, min = 25) {

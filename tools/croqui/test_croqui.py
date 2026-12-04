@@ -87,3 +87,22 @@ def test_alinhar_encaixa_cantos_nas_ruas_e_divisas():
     assert m["A"][1] == m["B"][0] and m["A"][1][1] == 0            # divisa igual e em cima da rua H0
     assert m["A"][2] == m["B"][3] and m["A"][2][1] == 100
     assert m["L"] == [(400, 400), (430, 400), (430, 430)]          # longe de rua: fica onde está
+
+
+def test_encaixar_usa_as_faces_das_ruas_e_reparte_a_face_dividida():
+    from croqui import encaixar
+    from shapely.geometry import Polygon
+    proj = Projecao(0, 0)
+    ll = lambda x, y: proj.ll(x, y)
+    rua = lambda nome, *pts: {"nome": nome, "coords": [ll(*p) for p in pts]}
+    ruas = [rua("H0", (-50, 0), (350, 0)), rua("H1", (-50, 100), (350, 100)),
+            rua("V0", (0, -50), (0, 150)), rua("V2", (200, -50), (200, 150)), rua("V3", (300, -50), (300, 150))]
+    # A e B dividem a face 0..200 (divisa sem rua, desenhada com folga de 10 m); C cobre a face 200..300 com erro de 12 m
+    a = [ll(8, 9), ll(95, 6), ll(96, 92), ll(10, 90)]
+    b = [ll(105, 7), ll(190, 10), ll(192, 93), ll(104, 94)]
+    c = [ll(212, -10), ll(288, 12), ll(310, 88), ll(205, 112)]
+    r = encaixar({"A": a, "B": b, "C": c}, ruas, proj)
+    p = {k: Polygon([proj.m(*q) for q in v]) for k, v in r.items()}
+    assert p["C"].symmetric_difference(Polygon([(200, 0), (300, 0), (300, 100), (200, 100)])).area < 1
+    assert p["A"].union(p["B"]).symmetric_difference(Polygon([(0, 0), (200, 0), (200, 100), (0, 100)])).area < 30
+    assert p["A"].intersection(p["B"]).area < 30 and p["A"].area > 8000 and p["B"].area > 8000
