@@ -2,7 +2,7 @@
 import { DEP, TIPOS, turno } from './logic.js';
 import { normalizar } from './modelo.js';
 import { proximoSeqCompl, proximaAmostra, faixaAmostras, passoGramas, validarImovel } from './registro.js';
-import { endereco } from './quarteirao.js';
+import { endereco, ruaAtual, marcarRua, confirmarRua } from './quarteirao.js';
 import { del } from './db.js';
 
 export const TIPO_NOME = { R: 'Residencial', C: 'Comércio', TB: 'Terreno baldio', PE: 'Ponto estratégico', O: 'Outro' };
@@ -44,25 +44,13 @@ const cnt = (k, rotulo, val) => `<div class="cnt"><span>${rotulo}</span>
 const nota = (nome, val) => `<div class="seg" data-seg="${nome}">${[1, 2, 3, 4, 5].map(i =>
   `<button type="button" data-v="${i}" class="${i === val ? 'on' : ''}">${i}</button>`).join('')}</div>`;
 
-// Ruas do quarteirão primeiro, depois as do bairro, sem repetir.
-function ruasPara(S, q) {
-  const vistos = new Set(), out = [];
-  const bairro = [...Object.values(S.quarteiroes).flatMap(x => x.ruas), ...Object.values(S.imoveis).map(i => i.rua)]
-    .sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  for (const r of [...q.ruas, ...bairro]) {
-    const k = normalizar(r);
-    if (k && !vistos.has(k)) { vistos.add(k); out.push(r); }
-  }
-  return out;
-}
-
 export function telaFicha(ctx, modo, id) {
   const { S, view, ir, toast, esc, br, salvar } = ctx;
   let im, orig = null;
   if (modo === 'novo') {
     const qn = S.quarteiroes[id];
     if (!qn) return ir('#mapa');
-    im = { id: null, bairroId: qn.bairroId, quarteiraoId: qn.id, rua: '', numero: '', seq: '', compl: '', tipo: 'R',
+    im = { id: null, bairroId: qn.bairroId, quarteiraoId: qn.id, rua: ruaAtual(qn.id), numero: '', seq: '', compl: '', tipo: 'R',
       lat: null, lng: null, acc: null, seguranca: null, segMotivos: [], moradores: null, obs: '', criado: null };
   } else if (modo === 'visita') im = S.imoveis[id];
   else { orig = S.visitas[id]; im = orig && S.imoveis[orig.imovelId]; }
@@ -74,13 +62,15 @@ export function telaFicha(ctx, modo, id) {
   const v = orig ? structuredClone(orig) : { situacao: null, dep: {}, amostras: [], elim: 0, tratado: false, mec: false, mecQtde: 0,
     larv: false, larvQtde: 0, larvGramas: 0, limpeza: null, achado: '' };
   let dupPendente = false;
+  const ruaOrig = im.rua; // rua da tela do quarteirão já foi confirmada lá
 
   view.innerHTML = `<form id="ficha" autocomplete="off">
     <h2>${modo === 'novo' ? 'Novo imóvel' : modo === 'editar' ? 'Editar visita' : 'Visita'} · Q${esc(q.num)} <small class="fixo">${br(dia.data)}</small></h2>
     ${modo === 'novo' ? '' : `<p class="card cab"><b id="resumo">${esc(endereco(im))}</b> · ${esc(im.tipo)}
       <button type="button" class="link" id="editcad">editar cadastro</button></p>`}
     <section id="cad" ${modo === 'novo' ? '' : 'hidden'}>
-      <label>Rua <input name="rua" value="${esc(im.rua)}" placeholder="Digite o começo do nome"></label>
+      ${modo === 'novo' && im.rua ? `<p id="ruafixa"><b>${esc(im.rua)}</b> <button type="button" class="link" id="trocarua">trocar</button></p>` : ''}
+      <label ${modo === 'novo' && im.rua ? 'hidden' : ''} id="ruacampo">Rua <input name="rua" value="${esc(im.rua)}" placeholder="Digite o começo do nome"></label>
       <div id="sugest" class="sugest"></div>
       <label>Nº <input name="numero" value="${esc(im.numero)}" placeholder="ou S/N"></label>
       <div id="dup" class="card aviso" hidden></div>
@@ -141,6 +131,7 @@ export function telaFicha(ctx, modo, id) {
   };
   scTxt();
   amostras();
+  if (modo === 'novo' && im.rua) el.numero.focus();
 
   // Endereço já cadastrado no bairro: o agente escolhe sequência, complemento ou o mesmo imóvel.
   const checarDup = () => {
@@ -159,14 +150,14 @@ export function telaFicha(ctx, modo, id) {
     scTxt();
   };
   // Sugestões de rua: cada pedaço digitado casa com o começo de uma palavra, sem acento ("be" → Bento Gonçalves).
-  const todas = ruasPara(S, q);
+  const todas = q.ruas; // só as ruas do quarteirão; outra rua pede confirmação ao gravar
   const sugerir = () => {
     const t = normalizar(el.rua.value).split(' ').filter(Boolean);
     const m = t.length ? todas.filter(r => { const ws = normalizar(r).split(' '); return t.every(p => ws.some(w => w.startsWith(p))); }) : [];
     const exato = m.length === 1 && normalizar(m[0]) === normalizar(el.rua.value);
     $('#sugest').innerHTML = !t.length || exato ? ''
       : m.slice(0, 6).map(r => `<button type="button" data-rua="${esc(r)}">${esc(r)}</button>`).join('')
-        || '<p class="nota">Rua nova: será incluída no quarteirão.</p>';
+        || '<p class="nota">Esta rua não está na lista do quarteirão.</p>';
   };
   el.rua.addEventListener('input', sugerir);
   el.numero.addEventListener('change', checarDup);
@@ -185,6 +176,7 @@ export function telaFicha(ctx, modo, id) {
     const erro = validarImovel(im);
     if (erro) { $('#cad').hidden = false; toast(erro); return; }
     if (modo === 'novo' && !im.seq && !im.compl) checarDup(); // o change do nº pode não ter disparado (toque direto no botão)
+    if (normalizar(im.rua) !== normalizar(ruaOrig) && !(await confirmarRua(ctx, q.id, im.rua))) return;
     if (dupPendente) { toast('Escolha: Sequência, Complemento ou É o mesmo imóvel'); return; }
     const novo = !im.id;
     if (novo) {
@@ -192,7 +184,7 @@ export function telaFicha(ctx, modo, id) {
       if (fix && Date.now() - fix.t < 60000) Object.assign(im, { lat: fix.lat, lng: fix.lng, acc: fix.acc });
     }
     await salvar('imoveis', im);
-    if (!q.ruas.some(r => normalizar(r) === normalizar(im.rua))) await salvar('quarteiroes', { ...S.quarteiroes[q.id], ruas: [...q.ruas, im.rua] });
+    if (modo === 'novo') marcarRua(q.id, im.rua); // o próximo imóvel já vem nesta rua
     const insp = sit === 'I';
     const visita = { ...v, id: orig?.id || novoId(), bairroId: im.bairroId, imovelId: im.id, data: dia.data,
       criado: orig?.criado || Date.now(), agente: orig?.agente ?? (S.cfg.agente || ''), atividade: orig?.atividade || dia.atividade,
@@ -247,6 +239,7 @@ export function telaFicha(ctx, modo, id) {
     else if (b.id === 'amMenos') { v.amostras.pop(); amostras(); }
     else if (b.id === 'leg') $('#legenda').hidden = !$('#legenda').hidden;
     else if (b.id === 'editcad') $('#cad').hidden = false;
+    else if (b.id === 'trocarua') { $('#ruafixa').hidden = true; $('#ruacampo').hidden = false; el.rua.value = ''; el.rua.focus(); }
     else if (b.id === 'salvar') gravar('I');
     else if (b.id === 'excluir') {
       if (!confirm(`Excluir a visita de ${br(orig.data)} em ${endereco(im)}?`)) return;
