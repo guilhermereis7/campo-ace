@@ -20,23 +20,30 @@ function toast(msg) {
 addEventListener('unhandledrejection', e => toast('Erro: ' + (e.reason?.message || e.reason)));
 
 // ---------- estado em memória (mapas por id) ----------
-const S = { cfg: { ...CFG0 }, dias: {}, bairro: null, bairros: {}, quarteiroes: {}, imoveis: {}, visitas: {}, situacoes: {}, marcadores: {} };
+const S = { cfg: { ...CFG0 }, dias: {}, bairro: null, bairros: {}, quarteiroes: {}, imoveis: {}, visitas: {}, situacoes: {}, marcadores: {},
+  todos: { quarteiroes: {}, marcadores: {} } };
 const porId = (lista, k = 'id') => Object.fromEntries(lista.map(x => [x[k], x]));
-const listas = () => ({ bairros: Object.values(S.bairros), quarteiroes: Object.values(S.quarteiroes),
+// S.quarteiroes e S.marcadores mostram só o bairro em que se está trabalhando; S.todos guarda os de todos os bairros do celular
+const listas = () => ({ bairros: Object.values(S.bairros), quarteiroes: Object.values(S.todos.quarteiroes),
   imoveis: Object.values(S.imoveis), visitas: Object.values(S.visitas), situacoes: Object.values(S.situacoes),
-  marcadores: Object.values(S.marcadores) });
+  marcadores: Object.values(S.todos.marcadores) });
+const doBairro = (mapa, b) => Object.fromEntries(Object.entries(mapa).filter(([, x]) => !b || !x.bairroId || x.bairroId === b.id));
 
 async function recarregar() {
   const [bs, qs, is, vs, ss, mk, ds, ms] = await Promise.all([...Object.keys(V2), 'dias', 'meta'].map(getAll));
   Object.assign(S, { bairros: porId(bs), quarteiroes: porId(qs), imoveis: porId(is), visitas: porId(vs),
     situacoes: porId(ss, 'key'), marcadores: porId(mk), dias: porId(ds, 'data') });
   S.cfg = { ...CFG0, ...ms.find(m => m.k === 'cfg')?.v };
-  S.bairro = S.bairros[S.cfg.bairroId] || bs[0] || null; // cada agente trabalha um bairro
+  S.bairro = S.bairros[S.cfg.bairroId] || bs[0] || null; // bairro em que se está trabalhando (troca na aba Dados)
+  S.todos = { quarteiroes: S.quarteiroes, marcadores: S.marcadores };
+  S.quarteiroes = doBairro(S.todos.quarteiroes, S.bairro);
+  S.marcadores = doBairro(S.todos.marcadores, S.bairro);
 }
 const salvarCfg = () => put('meta', { k: 'cfg', v: S.cfg });
 async function salvar(store, obj) {
   await put(store, obj);
   S[store][store === 'situacoes' ? obj.key : obj.id] = obj;
+  if (S.todos[store]) S.todos[store][obj.id] = obj;
 }
 
 // Dados da v1 viram v2 uma única vez; v1_linhas e v1_quarts ficam guardados.
@@ -66,7 +73,7 @@ async function unificar() {
 async function somarArquivo(arq) {
   const r = mesclarArquivo(listas(), arq);
   for (const s of Object.keys(V2)) await putMany(s, r[s]);
-  if (arq.tipo === 'bairro' && !S.cfg.bairroId) { S.cfg.bairroId = arq.bairro.id; await salvarCfg(); }
+  if (arq.tipo === 'bairro' && (!S.cfg.bairroId || arq.trocar)) { S.cfg.bairroId = arq.bairro.id; await salvarCfg(); }
   await recarregar();
   await unificar();
 }
@@ -152,10 +159,10 @@ async function carregarBairro(arquivo) {
     const r = await fetch('bairros/' + arquivo);
     if (!r.ok) throw new Error('não encontrado');
     const a = await r.json();
-    // cada celular trabalha um bairro: carregar outro mistura os quarteirões nas listas e no mapa
-    if (S.bairro && a.bairro?.id !== S.bairro.id && !confirm(`Este celular já trabalha o bairro ${S.bairro.nome}. Carregar ${a.bairro?.nome} vai misturar os dois na lista e no mapa. Carregar mesmo assim?`)) return;
-    await somarArquivo(a);
-    toast(`Bairro carregado: ${Object.keys(S.quarteiroes).length} quarteirões`);
+    const novo = S.bairro && a.bairro?.id !== S.bairro.id && !S.bairros[a.bairro?.id];
+    if (novo && !confirm(`Adicionar o bairro ${a.bairro?.nome} a este celular? O ${S.bairro.nome} continua guardado; você troca de bairro aqui na aba Dados.`)) return;
+    await somarArquivo({ ...a, trocar: a.bairro?.id !== S.bairro?.id });
+    toast(`Trabalhando em ${S.bairro?.nome}: ${Object.keys(S.quarteiroes).length} quarteirões`);
   } catch (e) { alert('Não foi possível carregar o bairro (' + e.message + '). Precisa de internet na primeira vez.'); }
   rota();
 }
@@ -168,7 +175,8 @@ async function telaDados() {
   const campo = (k, rot, extra = '') => `<label>${rot} <input name="${k}" value="${esc(c[k])}" ${extra}></label>`;
   view.innerHTML = `
     <h2>Bairro</h2>
-    <p>${S.bairro ? `<b>${esc(S.bairro.nome)} ${esc(S.bairro.codigo)}</b> · ${Object.keys(S.quarteiroes).length} quarteirões · ${Object.keys(S.imoveis).length} imóveis` : 'Nenhum bairro carregado.'}</p>
+    <p>${S.bairro ? `Trabalhando em <b>${esc(S.bairro.nome)} ${esc(S.bairro.codigo)}</b> · ${Object.keys(S.quarteiroes).length} quarteirões · ${Object.values(S.imoveis).filter(i => i.bairroId === S.bairro.id).length} imóveis` : 'Nenhum bairro carregado.'}</p>
+    ${Object.values(S.bairros).filter(b => b.id !== S.bairro?.id).map(b => `<button class="grande" data-trocar="${esc(b.id)}">Trabalhar em ${esc(b.nome)} (${esc(b.codigo)})</button>`).join('')}
     ${disp.map(b => `<button class="prim grande" data-bairro="${esc(b.arquivo)}">Carregar ${esc(b.nome)} (${esc(b.codigo)})</button>`).join('')}
     <label class="btn grande" for="impb">Importar arquivo do bairro (soma)…</label>
     <input type="file" id="impb" accept=".json,application/json" hidden>
@@ -187,6 +195,10 @@ async function telaDados() {
       <button class="prim">Salvar configurações</button>
     </form>`;
   view.querySelectorAll('[data-bairro]').forEach(b => b.addEventListener('click', () => carregarBairro(b.dataset.bairro)));
+  view.querySelectorAll('[data-trocar]').forEach(b => b.addEventListener('click', async () => {
+    S.cfg.bairroId = b.dataset.trocar; await salvarCfg(); await recarregar();
+    toast(`Trabalhando em ${S.bairro.nome}`); rota();
+  }));
   $('#impb').addEventListener('change', e => e.target.files[0] && importarBairro(e.target.files[0]));
   $('#exp').addEventListener('click', exportar);
   $('#imp').addEventListener('change', e => e.target.files[0] && restaurar(e.target.files[0]));

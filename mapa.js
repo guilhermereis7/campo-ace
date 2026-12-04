@@ -77,7 +77,7 @@ function criar() {
       mapa.closePopup(); toast('Marcador salvo'); desenhar(false);
     } else if (b.dataset.delmarc && confirm('Remover este marcador do mapa?')) {
       await del('marcadores', b.dataset.delmarc);
-      delete S.marcadores[b.dataset.delmarc];
+      delete S.marcadores[b.dataset.delmarc]; delete S.todos?.marcadores[b.dataset.delmarc];
       mapa.closePopup(); toast('Marcador removido'); desenhar(false);
     }
   });
@@ -250,6 +250,7 @@ function desenhar(enquadrar) {
   }
   const est = estimativas(S);
   for (const im of Object.values(S.imoveis)) {
+    if (!S.quarteiroes[im.quarteiraoId]) continue; // imóvel de outro bairro do celular
     const [lat, lng] = im.lat != null ? [im.lat, im.lng] : est[im.id] || [];
     if (lat == null) continue;
     const estimado = im.posEst || im.lat == null;

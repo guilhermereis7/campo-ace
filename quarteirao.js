@@ -144,7 +144,7 @@ function painelHtml(S, esc, ciclo) {
   const hoje = hojeISO();
   const iv = intervaloPeriodo(periodo, hoje, de, ate);
   const filtro = periodo === 'ciclo' ? v => S.dias[v.data]?.ciclo === ciclo : iv ? v => v.data >= iv[0] && v.data <= iv[1] : () => true;
-  const p = painel(Object.values(S.visitas).filter(filtro), S.imoveis);
+  const p = painel(Object.values(S.visitas).filter(v => !S.bairro || !v.bairroId || v.bairroId === S.bairro.id).filter(filtro), S.imoveis);
   const ims = Object.values(S.imoveis).filter(i => !S.bairro || i.bairroId === S.bairro.id);
   const porTipo = {};
   for (const i of ims) porTipo[i.tipo] = (porTipo[i.tipo] || 0) + 1;
@@ -232,7 +232,7 @@ export function telaQuarteiroes(ctx) {
     salvar('quarteiroes', { ...S.quarteiroes[s.dataset.dif], dificuldade: s.value || null })));
   view.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', async () => {
     await del('quarteiroes', b.dataset.rm);
-    delete S.quarteiroes[b.dataset.rm];
+    delete S.quarteiroes[b.dataset.rm]; delete S.todos?.quarteiroes[b.dataset.rm];
     telaQuarteiroes(ctx);
   }));
   view.querySelector('#addq')?.addEventListener('submit', async e => {

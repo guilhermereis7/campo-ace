@@ -1,0 +1,94 @@
+{
+  "pdf": "tools/croqui/OURO BRANCO_2023 RG.pdf",
+  "saida": "bairros/ouro-branco-00028.json",
+  "cache": "tools/croqui/cache/osm-ouro-branco.json",
+  "bairro": {
+    "nome": "Ouro Branco",
+    "codigo": "00028",
+    "estrato": "6",
+    "municipio": "Novo Hamburgo",
+    "codMun": "13409"
+  },
+  "manuais": "tools/croqui/contornos-ouro-branco.json",
+  "dist_max": 30,
+  "bbox": [
+    -29.7175,
+    -51.14,
+    -29.6955,
+    -51.118
+  ],
+  "controle": [
+    {
+      "a": "Rua Henrique Gaertner",
+      "b": "Rua Guilherme Richter",
+      "pdf": [
+        104.7,
+        155.1
+      ]
+    },
+    {
+      "a": "Rua Jahu",
+      "b": "Rua Voluntários da Pátria",
+      "pdf": [
+        280.1,
+        189.8
+      ]
+    },
+    {
+      "a": "Rua Alberto Torres",
+      "b": "Rua Sargento Abreu",
+      "pdf": [
+        297.8,
+        238.9
+      ]
+    },
+    {
+      "a": "Rua Carumbé",
+      "b": "Rua Canela",
+      "pdf": [
+        286.7,
+        282.8
+      ]
+    },
+    {
+      "a": "Rua Adolfo Jaeger",
+      "b": "Rua Loureço da Veiga",
+      "pdf": [
+        341.7,
+        367.9
+      ]
+    },
+    {
+      "a": "Rua Guananas",
+      "b": "Avenida Pedro Adams Filho",
+      "pdf": [
+        274.9,
+        576.0
+      ]
+    },
+    {
+      "a": "Rua Adolfo Jaeger",
+      "b": "Rua Blumenau",
+      "pdf": [
+        484.4,
+        288.0
+      ]
+    },
+    {
+      "a": "Rua Alberto Torres",
+      "b": "Rua Joinville",
+      "pdf": [
+        553.1,
+        127.6
+      ]
+    },
+    {
+      "a": "Rua Carlos Germano Burckle",
+      "b": "Avenida Nações Unidas",
+      "pdf": [
+        64.1,
+        389.5
+      ]
+    }
+  ]
+}
