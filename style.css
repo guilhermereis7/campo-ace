@@ -138,3 +138,6 @@ textarea { display: block; width: 100%; font: inherit; padding: 10px; border: 2p
 .pop .popt { font-size: 16px; }
 .pop .qgrande { font-size: 34px; font-weight: 800; line-height: 1.1; }
 .flag { cursor: help; font-size: 18px; }
+.marc { font-size: 24px; line-height: 30px; text-align: center; background: #fff; border: 2px solid #000; border-radius: 50%; }
+.marcform button[data-novomarc] { display: block; width: 100%; margin: 6px 0; text-align: left; }
+.marcform label { display: block; margin: 6px 0; }

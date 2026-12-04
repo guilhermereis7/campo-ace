@@ -20,15 +20,16 @@ function toast(msg) {
 addEventListener('unhandledrejection', e => toast('Erro: ' + (e.reason?.message || e.reason)));
 
 // ---------- estado em memória (mapas por id) ----------
-const S = { cfg: { ...CFG0 }, dias: {}, bairro: null, bairros: {}, quarteiroes: {}, imoveis: {}, visitas: {}, situacoes: {} };
+const S = { cfg: { ...CFG0 }, dias: {}, bairro: null, bairros: {}, quarteiroes: {}, imoveis: {}, visitas: {}, situacoes: {}, marcadores: {} };
 const porId = (lista, k = 'id') => Object.fromEntries(lista.map(x => [x[k], x]));
 const listas = () => ({ bairros: Object.values(S.bairros), quarteiroes: Object.values(S.quarteiroes),
-  imoveis: Object.values(S.imoveis), visitas: Object.values(S.visitas), situacoes: Object.values(S.situacoes) });
+  imoveis: Object.values(S.imoveis), visitas: Object.values(S.visitas), situacoes: Object.values(S.situacoes),
+  marcadores: Object.values(S.marcadores) });
 
 async function recarregar() {
-  const [bs, qs, is, vs, ss, ds, ms] = await Promise.all([...Object.keys(V2), 'dias', 'meta'].map(getAll));
+  const [bs, qs, is, vs, ss, mk, ds, ms] = await Promise.all([...Object.keys(V2), 'dias', 'meta'].map(getAll));
   Object.assign(S, { bairros: porId(bs), quarteiroes: porId(qs), imoveis: porId(is), visitas: porId(vs),
-    situacoes: porId(ss, 'key'), dias: porId(ds, 'data') });
+    situacoes: porId(ss, 'key'), marcadores: porId(mk), dias: porId(ds, 'data') });
   S.cfg = { ...CFG0, ...ms.find(m => m.k === 'cfg')?.v };
   S.bairro = S.bairros[S.cfg.bairroId] || bs[0] || null; // cada agente trabalha um bairro
 }
@@ -124,7 +125,7 @@ const ehLista = (d, ks) => ks.every(k => Array.isArray(d[k]));
 async function restaurar(file) {
   const d = await lerJSON(file);
   let novo;
-  if (d?.app === 'campo-ace' && d.versao === 2 && d.tipo === 'backup' && ehLista(d, [...Object.keys(V2), 'dias'])) {
+  if (d?.app === 'campo-ace' && d.versao === 2 && d.tipo === 'backup' && ehLista(d, ['bairros', 'quarteiroes', 'imoveis', 'visitas', 'situacoes', 'dias'])) { // backup antigo não tem marcadores
     novo = { ...d, cfg: { ...CFG0, ...d.cfg } };
     novo.cfg.proxAmostra = proximaAmostra(novo.cfg.proxAmostra, d.visitas);
   } else if (d?.app === 'campo-ace' && d.versao === 1 && ehLista(d, ['visitas', 'dias', 'quarts'])) {

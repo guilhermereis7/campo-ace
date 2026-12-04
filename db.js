@@ -1,18 +1,20 @@
-// Banco do celular (IndexedDB "campo-ace", versão 2). Os dados da v1 ficam guardados em v1_linhas e v1_quarts, nunca apagados.
-export const V2 = { bairros: 'id', quarteiroes: 'id', imoveis: 'id', visitas: 'id', situacoes: 'key' };
+// Banco do celular (IndexedDB "campo-ace", versão 3: + marcadores do mapa). Os dados da v1 ficam guardados em v1_linhas e v1_quarts, nunca apagados.
+export const V2 = { bairros: 'id', quarteiroes: 'id', imoveis: 'id', visitas: 'id', situacoes: 'key', marcadores: 'id' };
 let db;
 
 export const abrir = () => new Promise((ok, err) => {
-  const r = indexedDB.open('campo-ace', 2);
+  const r = indexedDB.open('campo-ace', 3);
   r.onupgradeneeded = e => {
     const d = r.result, t = r.transaction;
     if (e.oldVersion < 1) {
       // instalação nova: cria o formato da v1 e segue o mesmo caminho da atualização
       for (const [s, k] of Object.entries({ visitas: 'id', quarts: 'key', dias: 'data', meta: 'k' })) d.createObjectStore(s, { keyPath: k });
     }
-    t.objectStore('visitas').name = 'v1_linhas';
-    t.objectStore('quarts').name = 'v1_quarts';
-    for (const [s, k] of Object.entries(V2)) d.createObjectStore(s, { keyPath: k });
+    if (e.oldVersion < 2) {
+      t.objectStore('visitas').name = 'v1_linhas';
+      t.objectStore('quarts').name = 'v1_quarts';
+    }
+    for (const [s, k] of Object.entries(V2)) if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: k });
   };
   r.onsuccess = () => { db = r.result; ok(); };
   r.onerror = () => err(r.error);

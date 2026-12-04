@@ -4,40 +4,82 @@ import { COR_SIT, cicloAtual, corImovel, endereco, indice, linkGoogle } from './
 import { ruasDoContorno, estimarPosicao, naBorda, posicoesNoTrecho, resumoEndereco, resumoQuarteirao } from './registro.js';
 import { TIPO_NOME, iconesFlags, notaTxt } from './ficha.js';
 import { normalizar, unirRuas } from './modelo.js';
+import { del } from './db.js';
 
 const SAT = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 const RUAS = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const LIMITE_TILES = 500; // shortcut: limite fixo de download; política do OSM proíbe baixar áreas grandes em zoom alto
 
-let mapa, sat, ruas, contornos, pontos, reposicionar = null, ctxAtual;
+let mapa, sat, ruas, contornos, pontos, marcas, reposicionar = null, ctxAtual; // reposicionar: { store, id } do ponto sendo movido
+
+// Marcadores do mapa: ponto da rua ou do bairro com aviso para quem passa (segurar no mapa para adicionar).
+export const MARCADORES = {
+  cachorro: { ic: '🐕', nome: 'Cachorro na rua', leg: 'Cachorro solto ou bravo neste ponto da rua.' },
+  perigo: { ic: '⚠️', nome: 'Local perigoso', leg: 'Alerta: local perigoso, redobre a atenção.' },
+  acesso: { ic: '🚧', nome: 'Difícil acesso', leg: 'Local de difícil acesso.' },
+  ingreme: { ic: '⛰️', nome: 'Terreno íngreme', leg: 'Terreno íngreme ou acidentado.' },
+};
 let edicao = null; // { qid, pts, camada }: contorno sendo ajustado
 
 function criar() {
-  mapa = L.map('map', { maxZoom: 20 }).setView([-29.706, -51.12], 15);
+  mapa = L.map('map', { maxZoom: 20, tapHold: true }).setView([-29.706, -51.12], 15); // tapHold: segurar = contextmenu também no iPhone
   // satélite da Esri só online: os termos não permitem guardar as imagens (o service worker não intercepta esse endereço)
   sat = L.tileLayer(SAT, { maxZoom: 20, maxNativeZoom: 19, attribution: 'Imagens © Esri, Maxar, Earthstar Geographics' });
   ruas = L.tileLayer(RUAS, { maxZoom: 20, maxNativeZoom: 19, crossOrigin: true, attribution: '© OpenStreetMap' });
   (navigator.onLine ? sat : ruas).addTo(mapa);
-  L.control.layers({ 'Satélite': sat, 'Ruas': ruas }).addTo(mapa);
+  marcas = L.layerGroup();
+  L.control.layers({ 'Satélite': sat, 'Ruas': ruas }, { 'Marcadores': marcas }).addTo(mapa);
   addEventListener('offline', () => { if (mapa.hasLayer(sat)) { mapa.removeLayer(sat); ruas.addTo(mapa); } });
   contornos = L.featureGroup().addTo(mapa);
   pontos = L.layerGroup().addTo(mapa);
+  marcas.addTo(mapa);
   mapa.on('click', async e => {
-    const im = ctxAtual.S.imoveis[reposicionar];
-    if (!im) return;
+    const obj = reposicionar && ctxAtual.S[reposicionar.store][reposicionar.id];
+    if (!obj) return;
+    const { store } = reposicionar;
     reposicionar = null;
     mapa.getContainer().classList.remove('reposicionando');
-    await ctxAtual.salvar('imoveis', { ...im, lat: e.latlng.lat, lng: e.latlng.lng, acc: null, posEst: false });
+    const pos = { lat: e.latlng.lat, lng: e.latlng.lng };
+    await ctxAtual.salvar(store, store === 'imoveis' ? { ...obj, ...pos, acc: null, posEst: false } : { ...obj, ...pos });
     ctxAtual.toast('Posição salva');
     desenhar(false);
   });
   document.addEventListener('click', e => {
-    const b = e.target.closest('[data-pos]');
+    const b = e.target.closest('[data-pos], [data-movemarc]');
     if (!b) return;
-    reposicionar = b.dataset.pos;
+    reposicionar = b.dataset.pos ? { store: 'imoveis', id: b.dataset.pos } : { store: 'marcadores', id: b.dataset.movemarc };
     mapa.getContainer().classList.add('reposicionando'); // contornos e pontos deixam o toque passar para o mapa
     mapa.closePopup();
-    ctxAtual.toast('Agora toque no mapa onde fica o imóvel');
+    ctxAtual.toast(b.dataset.pos ? 'Agora toque no mapa onde fica o imóvel' : 'Agora toque no mapa onde fica o marcador');
+  });
+  // segurar no mapa (ou botão direito no PC): escolher o marcador a adicionar
+  mapa.on('contextmenu', e => {
+    if (edicao || reposicionar) return;
+    L.popup().setLatLng(e.latlng).setContent(formMarcador(null, e.latlng)).openOn(mapa);
+  });
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-novomarc], [data-editmarc], [data-salvamarc], [data-delmarc]');
+    if (!b) return;
+    const { S, salvar, toast } = ctxAtual;
+    const box = b.closest('.pop');
+    if (b.dataset.novomarc) {
+      const [lat, lng] = box.dataset.ll.split(',').map(Number);
+      await salvar('marcadores', { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), bairroId: S.bairro?.id || '',
+        tipo: b.dataset.novomarc, lat, lng, obs: box.querySelector('[name=obs]').value.trim(), criado: Date.now() });
+      mapa.closePopup(); toast('Marcador adicionado'); desenhar(false);
+    } else if (b.dataset.editmarc) {
+      const m = S.marcadores[b.dataset.editmarc];
+      mapa.closePopup();
+      L.popup().setLatLng([m.lat, m.lng]).setContent(formMarcador(m)).openOn(mapa);
+    } else if (b.dataset.salvamarc) {
+      const m = S.marcadores[b.dataset.salvamarc];
+      await salvar('marcadores', { ...m, tipo: box.querySelector('[name=tipo]').value, obs: box.querySelector('[name=obs]').value.trim() });
+      mapa.closePopup(); toast('Marcador salvo'); desenhar(false);
+    } else if (b.dataset.delmarc && confirm('Remover este marcador do mapa?')) {
+      await del('marcadores', b.dataset.delmarc);
+      delete S.marcadores[b.dataset.delmarc];
+      mapa.closePopup(); toast('Marcador removido'); desenhar(false);
+    }
   });
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-edit]');
@@ -173,6 +215,24 @@ function popupQuarteirao(q, ims) {
     <p>Dificuldade: ${esc(q.dificuldade || 'não informada')}</p></div>`;
 }
 
+// Novo marcador (m = null): observação e um botão por tipo. Editar: tipo e observação.
+function formMarcador(m, ll) {
+  const { esc } = ctxAtual;
+  const obs = `<label>Observação (opcional) <input name="obs" value="${esc(m?.obs || '')}"></label>`;
+  if (!m) return `<div class="pop marcform" data-ll="${ll.lat},${ll.lng}"><b class="popt">Adicionar marcador</b>${obs}
+    ${Object.entries(MARCADORES).map(([k, d]) => `<button type="button" data-novomarc="${k}">${d.ic} ${d.nome}</button>`).join('')}</div>`;
+  return `<div class="pop marcform"><b class="popt">Editar marcador</b>
+    <label>Tipo <select name="tipo">${Object.entries(MARCADORES).map(([k, d]) => `<option value="${k}" ${k === m.tipo ? 'selected' : ''}>${d.ic} ${d.nome}</option>`).join('')}</select></label>
+    ${obs}<button type="button" class="prim" data-salvamarc="${esc(m.id)}">Salvar</button></div>`;
+}
+
+function popupMarcador(m) {
+  const { esc } = ctxAtual, d = MARCADORES[m.tipo] || { ic: '❓', nome: m.tipo, leg: '' };
+  return `<div class="pop"><b class="popt">${d.ic} ${esc(d.nome)}</b><p>${esc(d.leg)}</p>${m.obs ? `<p><i>${esc(m.obs)}</i></p>` : ''}
+    <p><button class="link" data-movemarc="${esc(m.id)}">Mover</button> · <button class="link" data-editmarc="${esc(m.id)}">Editar</button> ·
+    <button class="link" data-delmarc="${esc(m.id)}">Remover</button></p></div>`;
+}
+
 function desenhar(enquadrar) {
   const { S, esc } = ctxAtual;
   const ciclo = cicloAtual(S);
@@ -200,6 +260,12 @@ function desenhar(enquadrar) {
         <a href="#end/${esc(im.id)}">Ver</a> · <button class="link" data-pos="${esc(im.id)}">Reposicionar</button> ·
         <a href="${esc(linkGoogle(im.rua, im.numero, S.bairros?.[im.bairroId] || S.bairro))}" target="_blank" rel="noopener">Ver no Google Maps</a>`)
       .addTo(pontos);
+  }
+  marcas.clearLayers();
+  for (const m of Object.values(S.marcadores || {})) {
+    const d = MARCADORES[m.tipo];
+    L.marker([m.lat, m.lng], { title: d?.nome || '', icon: L.divIcon({ className: 'marc', html: d?.ic || '❓', iconSize: [30, 30] }) })
+      .bindPopup(() => popupMarcador(m)).addTo(marcas);
   }
   if (enquadrar && contornos.getLayers().length) mapa.fitBounds(contornos.getBounds(), { padding: [10, 10] });
   const sem = Object.values(S.quarteiroes).filter(q => !q.contorno).sort((a, b) => ordemQuart(a.num, b.num));

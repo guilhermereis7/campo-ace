@@ -98,7 +98,8 @@ export function mesclarArquivo(estado, arquivo) {
       imoveis: upsert(estado.imoveis, arquivo.imoveis),
       // visita que só existe no arquivo é de outro agente: fica fora da minha folha e da numeração das amostras
       visitas: upsert(estado.visitas, (arquivo.visitas || []).map(v => ({ ...v, deOutro: true })), 'id', (a, b) => ({ ...a, ...b, deOutro: a.deOutro })),
-      situacoes: upsert(estado.situacoes, arquivo.situacoes, 'key') };
+      situacoes: upsert(estado.situacoes, arquivo.situacoes, 'key'),
+      marcadores: upsert(estado.marcadores || [], arquivo.marcadores) };
   }
   throw erro();
 }

@@ -121,3 +121,11 @@ test('endereço único: seq/compl e notas passam para as visitas; mesmo endereç
   const r2 = unificarEnderecos({ imoveis: r.imoveis, visitas: r.visitas });
   assert.deepEqual(r2.remover, []); assert.deepEqual(r2.mudou, false);
 });
+
+test('backup de colega soma os marcadores do mapa; backup antigo sem marcadores mantém os locais', () => {
+  const estado = { bairros: [], quarteiroes: [], imoveis: [], visitas: [], situacoes: [], marcadores: [{ id: 'm1', tipo: 'cachorro' }] };
+  const arq = { app: 'campo-ace', tipo: 'backup', versao: 2, bairros: [], quarteiroes: [], imoveis: [], visitas: [], situacoes: [] };
+  assert.deepEqual(mesclarArquivo(estado, { ...arq, marcadores: [{ id: 'm2', tipo: 'perigo' }] }).marcadores.map(m => m.id), ['m1', 'm2']);
+  assert.deepEqual(mesclarArquivo(estado, arq).marcadores.map(m => m.id), ['m1']);
+  assert.deepEqual(mesclarArquivo(estado, { app: 'campo-ace', tipo: 'bairro', bairro: { id: 'b' }, quarteiroes: [] }).marcadores.map(m => m.id), ['m1']);
+});
