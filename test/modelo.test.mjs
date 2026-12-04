@@ -50,10 +50,10 @@ const pacote = { app: 'campo-ace', tipo: 'bairro', versao: 1,
 test('arquivo do bairro soma: atualiza o mapa e mantém dados locais', () => {
   const estado = { ...vazio, bairros: [{ id: 'b00034', nome: 'Rondônia', codigo: '00034' }],
     quarteiroes: [{ id: 'b00034-q12', bairroId: 'b00034', num: '12', contorno: null, ruas: ['Rua X'], dificuldade: 'difícil', origem: 'v1' }],
-    imoveis: [{ id: 'v1-a', quarteiraoId: 'b00034-q12' }], visitas: [{ id: 'v1-a' }] };
+    imoveis: [{ id: 'v1-a', quarteiraoId: 'b00034-q12', rua: 'Rua X' }], visitas: [{ id: 'v1-a' }] };
   const r = mesclarArquivo(estado, pacote);
   const q12 = r.quarteiroes.find(q => q.id === 'b00034-q12');
-  assert.deepEqual([q12.imoveisCroqui, q12.dificuldade, q12.ruas, q12.contorno.length], [79, 'difícil', ['Rua X', 'Rua Y'], 3]);
+  assert.deepEqual([q12.imoveisCroqui, q12.dificuldade, q12.ruas, q12.contorno.length], [79, 'difícil', ['Rua Y', 'Rua X'], 3]);
   assert.deepEqual([r.quarteiroes.length, r.imoveis.length, r.visitas.length, r.bairros[0].estrato], [2, 1, 1, '6']);
 });
 
@@ -84,4 +84,18 @@ test('visitas novas de backup de colega ficam marcadas deOutro; as minhas não',
   const por = Object.fromEntries(r.visitas.map(v => [v.id, v]));
   assert.equal(por.c.deOutro, true);
   assert.ok(!por.m.deOutro);
+});
+
+test('arquivo do bairro troca as ruas erradas, mas mantém as incluídas à mão e as que têm imóveis', () => {
+  const estado = { ...vazio, quarteiroes: [{ id: 'b00034-q12', num: '12', contorno: null, ruas: ['Rua Velha', 'Rua X', 'Rua M'], ruasManuais: ['Rua M'] }],
+    imoveis: [{ id: 'i', quarteiraoId: 'b00034-q12', rua: 'Rua X' }] };
+  const q12 = mesclarArquivo(estado, pacote).quarteiroes.find(q => q.id === 'b00034-q12');
+  assert.deepEqual(q12.ruas, ['Rua Y', 'Rua M', 'Rua X']);
+});
+
+test('arquivo do bairro não apaga contorno ajustado no app', () => {
+  const meu = [[1, 1], [1, 2], [2, 2], [2, 1]];
+  const estado = { ...vazio, quarteiroes: [{ id: 'b00034-q12', num: '12', contorno: meu, ruas: ['Rua Z'], contornoEditado: true }] };
+  const q12 = mesclarArquivo(estado, pacote).quarteiroes.find(q => q.id === 'b00034-q12');
+  assert.deepEqual([q12.contorno, q12.ruas, q12.imoveisCroqui], [meu, ['Rua Z'], 79]);
 });

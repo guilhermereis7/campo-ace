@@ -9,7 +9,7 @@ export const quarteiraoId = (bid, num) => `${bid}-q${num}`;
 const n = x => Number(x) || 0;
 
 // Junta listas de ruas sem repetir pelo nome normalizado (mantém a primeira grafia).
-const unirRuas = (...listas) => {
+export const unirRuas = (...listas) => {
   const vistos = new Set(), out = [];
   for (const r of listas.flat()) {
     const k = normalizar(r);
@@ -84,7 +84,13 @@ export function mesclarArquivo(estado, arquivo) {
   if (arquivo?.app !== 'campo-ace') throw erro();
   if (arquivo.tipo === 'bairro') {
     const qs = (arquivo.quarteiroes || []).map(q => ({ dificuldade: null, origem: 'pacote', ...q }));
-    return { ...estado, bairros: upsert(estado.bairros, [arquivo.bairro]), quarteiroes: upsert(estado.quarteiroes, qs, 'id', juntarQuart) };
+    const ruasDosImoveis = qid => (estado.imoveis || []).filter(i => i.quarteiraoId === qid).map(i => i.rua);
+    // ruas do arquivo + incluídas à mão + as que já têm imóveis; contorno ajustado no app não é sobrescrito
+    const doArquivo = (local, novo) => local.contornoEditado
+      ? { ...local, imoveisCroqui: novo.imoveisCroqui }
+      : { ...local, ...novo, dificuldade: local.dificuldade ?? novo.dificuldade ?? null,
+        ruas: unirRuas(novo.ruas || [], local.ruasManuais || [], ruasDosImoveis(local.id)) };
+    return { ...estado, bairros: upsert(estado.bairros, [arquivo.bairro]), quarteiroes: upsert(estado.quarteiroes, qs, 'id', doArquivo) };
   }
   if (arquivo.tipo === 'backup' && arquivo.versao === 2) {
     return { bairros: upsert(estado.bairros, arquivo.bairros),

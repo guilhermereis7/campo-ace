@@ -52,3 +52,25 @@ test('posição estimada pelo nº entre duas casas marcadas da mesma rua e do me
   assert.equal(estimarPosicao(ims, 'Rua A', 'S/N'), null);
   assert.equal(estimarPosicao(ims, 'Rua C', '150'), null);
 });
+
+// Quarteirão 100 m × 100 m perto de (0,0): 1 m ≈ 1/111320 grau
+const M = 1 / 111320, pt = (x, y) => [y * M, x * M];
+const quadra = [pt(0, 0), pt(100, 0), pt(100, 100), pt(0, 100)];
+
+test('ruas do contorno: só as que acompanham a borda por 25 m ou mais', async () => {
+  const { ruasDoContorno } = await import('../registro.js');
+  const geo = [
+    { nome: 'Norte', linha: [pt(0, 100), pt(100, 100)] }, { nome: 'Sul', linha: [pt(0, 0), pt(100, 0)] },
+    { nome: 'Leste', linha: [pt(100, 0), pt(100, 100)] }, { nome: 'Oeste', linha: [pt(0, 0), pt(0, 100)] },
+    { nome: 'Continua', linha: [pt(100, 100), pt(100, 180)] }, { nome: 'Longe', linha: [pt(300, 0), pt(300, 100)] },
+  ];
+  assert.deepEqual(ruasDoContorno(quadra, geo), ['Leste', 'Norte', 'Oeste', 'Sul']);
+});
+
+test('ponto do imóvel vai para a beira do quarteirão mais próxima', async () => {
+  const { naBorda } = await import('../registro.js');
+  const [lat, lng] = naBorda(quadra, ...pt(50, 90)); // no meio, perto do lado norte
+  assert.ok(Math.abs(lat - 100 * M) < 1e-7 && Math.abs(lng - 50 * M) < 1e-7);
+  const [lat2, lng2] = naBorda(quadra, ...pt(50, -10)); // fora, do lado sul
+  assert.ok(Math.abs(lat2) < 1e-7 && Math.abs(lng2 - 50 * M) < 1e-7);
+});

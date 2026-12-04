@@ -52,3 +52,17 @@ def test_cruzamento():
     ruas = [{"nome": "A", "coords": [p.ll(0, -50), p.ll(0, 50)]}, {"nome": "B", "coords": [p.ll(-50, 0), p.ll(50, 0)]}]
     lat, lng = cruzamento(ruas, "A", "B", p)
     assert abs(lat + 29.7) < 1e-6 and abs(lng + 51.13) < 1e-6
+
+
+def test_rua_de_esquina_nao_entra_no_quarteirao():
+    from shapely.geometry import Polygon
+    from croqui import ruas_do_quarteirao
+    proj = Projecao(0, 0)
+    ll = lambda x, y: proj.ll(x, y)
+    lado = lambda nome, *pts: {"nome": nome, "coords": [ll(*p) for p in pts]}
+    ruas = [lado("Norte", (0, 100), (100, 100)), lado("Sul", (0, 0), (100, 0)),
+            lado("Leste", (100, 0), (100, 100)), lado("Oeste", (0, 0), (0, 100)),
+            lado("Esquina", (100, 100), (160, 160)),  # sai da esquina na diagonal
+            lado("Continua", (100, 100), (100, 180))]  # continua reto além da esquina: só encosta na ponta
+    pol = Polygon([(0, 0), (100, 0), (100, 100), (0, 100)])
+    assert ruas_do_quarteirao(pol, ruas, proj) == ["Leste", "Norte", "Oeste", "Sul"]

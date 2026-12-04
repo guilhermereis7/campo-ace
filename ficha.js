@@ -1,7 +1,7 @@
 // Ficha do imóvel e da visita: cadastro (rua do quarteirão, nº, seq/compl automáticos, tipo), situação e inspeção.
 import { DEP, TIPOS, turno } from './logic.js';
 import { normalizar } from './modelo.js';
-import { proximoSeqCompl, proximaAmostra, faixaAmostras, passoGramas, validarImovel, estimarPosicao } from './registro.js';
+import { proximoSeqCompl, proximaAmostra, faixaAmostras, passoGramas, validarImovel, estimarPosicao, naBorda } from './registro.js';
 import { endereco, ruaAtual, marcarRua, confirmarRua, irRua } from './quarteirao.js';
 import { del } from './db.js';
 
@@ -29,11 +29,14 @@ export function gpsDesligar() {
   if (gpsWatch != null) navigator.geolocation.clearWatch(gpsWatch);
   gpsWatch = null;
 }
+// Ponto na beira da rua (borda do quarteirão), onde fica o portão; sem contorno, fica onde está.
+const naRua = (q, lat, lng) => (q?.contorno?.length > 2 ? naBorda(q.contorno, lat, lng) : [lat, lng]);
 function gpsDepois({ S, salvar }, id) {
   navigator.geolocation?.getCurrentPosition(p => {
     const im = S.imoveis[id];
     if (!im || (im.lat != null && !im.posEst)) return;
-    salvar('imoveis', { ...im, lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy), posEst: false });
+    const [lat, lng] = naRua(S.quarteiroes[im.quarteiraoId], p.coords.latitude, p.coords.longitude);
+    salvar('imoveis', { ...im, lat, lng, acc: Math.round(p.coords.accuracy), posEst: false });
   }, () => {}, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
 }
 
@@ -181,10 +184,13 @@ export function telaFicha(ctx, modo, id) {
     const novo = !im.id;
     if (novo) {
       im.id = novoId(); im.criado = Date.now();
-      if (fix && Date.now() - fix.t < 60000) Object.assign(im, { lat: fix.lat, lng: fix.lng, acc: fix.acc, posEst: false });
+      if (fix && Date.now() - fix.t < 60000) {
+        const [lat, lng] = naRua(q, fix.lat, fix.lng);
+        Object.assign(im, { lat, lng, acc: fix.acc, posEst: false });
+      }
       else { // sem GPS: estima pelo nº entre as casas já marcadas da rua; o GPS substitui quando chegar
         const e = estimarPosicao(Object.values(S.imoveis).filter(i => i.bairroId === im.bairroId), im.rua, im.numero);
-        if (e) Object.assign(im, e, { acc: null, posEst: true });
+        if (e) { const [lat, lng] = naRua(q, e.lat, e.lng); Object.assign(im, { lat, lng, acc: null, posEst: true }); }
       }
     }
     await salvar('imoveis', im);

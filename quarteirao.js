@@ -42,12 +42,15 @@ const ordemImovel = (a, b) => a.rua.localeCompare(b.rua, 'pt-BR') || ordemQuart(
 export const ruaAtual = qid => localStorage.getItem('rua:' + qid) || '';
 export const marcarRua = (qid, rua) => localStorage.setItem('rua:' + qid, rua);
 
+// Rua incluída à mão: fica guardada em ruasManuais para não sumir quando o contorno ou o arquivo do bairro mudar.
+const incluirRua = (salvar, q, rua) => salvar('quarteiroes', { ...q, ruas: [...q.ruas, rua], ruasManuais: [...(q.ruasManuais || []), rua] });
+
 // Rua fora da lista do quarteirão: confirma e, se o agente quiser, inclui na lista.
 export async function confirmarRua({ S, salvar }, qid, rua) {
   const q = S.quarteiroes[qid];
   if (!rua || q.ruas.some(r => normalizar(r) === normalizar(rua))) return true;
   if (!confirm(`A rua "${rua}" não está listada no quarteirão ${q.num}. Deseja continuar?`)) return false;
-  if (confirm(`Incluir "${rua}" na lista de ruas do quarteirão ${q.num}?`)) await salvar('quarteiroes', { ...q, ruas: [...q.ruas, rua] });
+  if (confirm(`Incluir "${rua}" na lista de ruas do quarteirão ${q.num}?`)) await incluirRua(salvar, q, rua);
   return true;
 }
 
@@ -96,7 +99,7 @@ export function telaQuarteirao(ctx, id) {
   view.querySelector('#addrua').addEventListener('click', async () => {
     const nova = (prompt('Nome da rua') || '').trim();
     if (!nova) return;
-    if (!ruas.some(r => normalizar(r) === normalizar(nova))) await salvar('quarteiroes', { ...q, ruas: [...q.ruas, nova] });
+    if (!ruas.some(r => normalizar(r) === normalizar(nova))) await incluirRua(salvar, q, nova);
     irRua(ir, id, nova);
   });
 }

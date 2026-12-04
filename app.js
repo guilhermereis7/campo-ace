@@ -330,6 +330,10 @@ function telaFolha() {
 await abrir();
 await migrarSePreciso();
 await recarregar();
+// bairro carregado antes de o arquivo trazer o traçado das ruas: soma a versão nova (dados locais ficam); até 4 s
+if (S.bairro && !S.bairro.ruasGeo) await Promise.race([new Promise(ok => setTimeout(ok, 4000)),
+  fetch('bairros/index.json').then(r => r.json()).then(l => l.find(b => b.codigo === S.bairro.codigo))
+    .then(b => b && fetch('bairros/' + b.arquivo)).then(r => r?.ok && r.json()).then(a => a && somarArquivo(a)).catch(() => {})]);
 navigator.storage?.persist?.();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 addEventListener('hashchange', rota);

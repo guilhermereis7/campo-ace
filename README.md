@@ -20,7 +20,7 @@ Projeto: `Design app agente de endemias.md` (2026-12-03).
    6 ou mais cruzamentos espalhados, cada um com os dois nomes de rua **como estão no OpenStreetMap** e a posição `pdf` [x, y] em pontos.
 4. Rode `python tools/croqui/croqui.py tools/croqui/<bairro>.json`. Ele mostra o erro de cada cruzamento (bom: até ~30 m)
    e os quarteirões sem contorno, e grava `tools/croqui/out/preview.html` para conferir no navegador (servindo a pasta).
-5. Acrescente o bairro em `bairros/index.json`. Ajustes finos de contorno serão feitos no próprio app (próxima etapa).
+5. Acrescente o bairro em `bairros/index.json`. Ajustes finos: no app, Mapa → toque no quarteirão → "Ajustar contorno" (ou "desenhar" nos sem contorno). Ao salvar, as ruas do quarteirão são recalculadas: entra a rua que acompanha a borda por 25 m ou mais (mesma regra da ferramenta), mais as incluídas à mão e as que já têm imóveis. Recarregar o arquivo do bairro não apaga contorno ajustado.
 Testes do script: `python -m pytest tools/croqui -q`.
 
 Mapas: satélite (Esri) só com internet — os termos não permitem guardar as imagens; o mapa de ruas (OpenStreetMap)

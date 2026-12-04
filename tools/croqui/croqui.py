@@ -130,9 +130,14 @@ def atribuir(faces_m, rotulos_m, dist_max=250):
     return {n: unary_union(fs) for n, fs in grupos.items()}
 
 
-def ruas_do_quarteirao(poligono, ruas, proj, tol=20):
-    borda = poligono.boundary
-    return sorted({r["nome"] for r in ruas if _linha(r, proj).distance(borda) <= tol})
+def ruas_do_quarteirao(poligono, ruas, proj, tol=15, min_m=25):
+    """Rua do quarteirão = acompanha a borda por min_m metros ou mais (rua de esquina só encosta na ponta).
+    Mesma regra de ruasDoContorno() no app (registro.js)."""
+    faixa = poligono.boundary.buffer(tol)
+    comp = {}
+    for r in ruas:
+        comp[r["nome"]] = comp.get(r["nome"], 0) + _linha(r, proj).intersection(faixa).length
+    return sorted(n for n, c in comp.items() if c >= min_m)
 
 
 def _contorno_latlng(pol, proj):
@@ -144,6 +149,7 @@ def _contorno_latlng(pol, proj):
 
 def gerar(config_path):
     import datetime, json, os
+    from shapely.geometry import Polygon
     raiz = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(config_path))))
     with open(config_path, encoding="utf-8") as f:
         cfg = json.load(f)
@@ -163,13 +169,16 @@ def gerar(config_path):
     qs = []
     for r in rotulos:
         pol = contornos.get(r["num"])
-        qs.append({"id": f"{bid}-q{r['num']}", "bairroId": bid, "num": r["num"], "imoveisCroqui": r["imoveis"],
-                   "contorno": _contorno_latlng(pol, proj) if pol is not None else None,
-                   "ruas": ruas_do_quarteirao(pol, ruas, proj) if pol is not None else []})
+        cont = _contorno_latlng(pol, proj) if pol is not None else None
+        # ruas calculadas sobre o mesmo contorno que vai para o app
+        qs.append({"id": f"{bid}-q{r['num']}", "bairroId": bid, "num": r["num"], "imoveisCroqui": r["imoveis"], "contorno": cont,
+                   "ruas": ruas_do_quarteirao(Polygon([proj.m(*v) for v in cont]), ruas, proj) if cont else []})
     qs.sort(key=lambda q: [int(p) for p in q["num"].split("_")])
     pacote = {"app": "campo-ace", "tipo": "bairro", "versao": 1,
               "gerado": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
-              "bairro": {"id": bid, **b}, "quarteiroes": qs}
+              "bairro": {"id": bid, **b,
+                         "ruasGeo": [{"nome": r["nome"], "linha": [[round(a, 6), round(o, 6)] for a, o in r["coords"]]} for r in ruas]},
+              "quarteiroes": qs}
     saida = os.path.join(raiz, cfg["saida"])
     os.makedirs(os.path.dirname(saida), exist_ok=True)
     with open(saida, "w", encoding="utf-8") as f:

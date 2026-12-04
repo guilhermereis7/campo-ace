@@ -54,3 +54,40 @@ export function estimarPosicao(imoveis, rua, numero) {
   }
   return null;
 }
+
+// ---------- contorno do quarteirão (plano local em metros, suficiente para um bairro) ----------
+const plano = ([la0, lo0]) => {
+  const kx = 111320 * Math.cos(la0 * Math.PI / 180), ky = 110540;
+  return { m: ([la, lo]) => [(lo - lo0) * kx, (la - la0) * ky], ll: ([x, y]) => [la0 + y / ky, lo0 + x / kx] };
+};
+const pertoNoSegmento = (p, a, b) => {
+  const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+  const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
+  return [a[0] + t * dx, a[1] + t * dy];
+};
+const lados = c => c.map((p, i) => [p, c[(i + 1) % c.length]]);
+const pertoNaBorda = (ls, p) => ls.map(([a, b]) => pertoNoSegmento(p, a, b))
+  .reduce((m, q) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); return d < m.d ? { q, d } : m; }, { d: Infinity });
+
+// Ponto do imóvel na beira da rua (borda do quarteirão mais próxima), onde fica o portão.
+export function naBorda(contorno, lat, lng) {
+  const P = plano(contorno[0]);
+  return P.ll(pertoNaBorda(lados(contorno.map(P.m)), P.m([lat, lng])).q);
+}
+
+// Ruas do quarteirão: as que acompanham a borda por min metros ou mais (esquina só encosta na ponta).
+// Mesma regra de ruas_do_quarteirao() em tools/croqui/croqui.py.
+export function ruasDoContorno(contorno, ruasGeo, tol = 15, min = 25) {
+  const P = plano(contorno[0]), ls = lados(contorno.map(P.m)), comp = {};
+  for (const { nome, linha } of ruasGeo) {
+    const pts = linha.map(P.m);
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [a, b] = [pts[i], pts[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(l / 2));
+      for (let k = 0; k < n; k++) {
+        const t = (k + 0.5) / n;
+        if (pertoNaBorda(ls, [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]).d <= tol) comp[nome] = (comp[nome] || 0) + l / n;
+      }
+    }
+  }
+  return Object.keys(comp).filter(n => comp[n] >= min).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+}

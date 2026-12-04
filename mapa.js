@@ -1,12 +1,15 @@
 // Mapa do bairro: satélite (só com sinal) ou ruas (com cache offline), contornos dos quarteirões e imóveis.
 import { ordemQuart } from './logic.js';
 import { COR_SIT, cicloAtual, corImovel, endereco, indice } from './quarteirao.js';
+import { ruasDoContorno } from './registro.js';
+import { unirRuas } from './modelo.js';
 
 const SAT = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 const RUAS = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const LIMITE_TILES = 500; // shortcut: limite fixo de download; política do OSM proíbe baixar áreas grandes em zoom alto
 
 let mapa, sat, ruas, contornos, pontos, reposicionar = null, ctxAtual;
+let edicao = null; // { qid, pts, camada }: contorno sendo ajustado
 
 function criar() {
   mapa = L.map('map', { maxZoom: 20 }).setView([-29.706, -51.12], 15);
@@ -33,6 +36,92 @@ function criar() {
     mapa.closePopup();
     ctxAtual.toast('Agora toque no mapa onde fica o imóvel');
   });
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-edit]');
+    if (b) editar(b.dataset.edit);
+  });
+}
+
+// ---------- ajuste do contorno: arrastar pontos, criar no meio de um lado, apagar ----------
+function editar(qid) {
+  const q = ctxAtual.S.quarteiroes[qid];
+  if (!q) return;
+  mapa.closePopup();
+  if (edicao) edicao.camada.remove();
+  const c = mapa.getCenter(), d = 0.00015; // sem contorno: começa com um quadrado no centro da tela
+  const pts = q.contorno?.length > 2 ? q.contorno.map(p => [...p])
+    : [[c.lat - d, c.lng - d], [c.lat - d, c.lng + d], [c.lat + d, c.lng + d], [c.lat + d, c.lng - d]];
+  edicao = { qid, pts, camada: L.layerGroup().addTo(mapa) };
+  if (location.hash !== '#mapa') location.hash = '#mapa'; else { barra(); desenhar(false); }
+  desenharEdicao();
+  mapa.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 19 });
+}
+
+// Ímã: ponto solto a menos de 14 px de um canto de outro quarteirão gruda nele (divisas iguais).
+function ima(ll) {
+  const p = mapa.latLngToContainerPoint(ll);
+  let melhor = null, dist = 14;
+  for (const q of Object.values(ctxAtual.S.quarteiroes)) {
+    if (q.id === edicao.qid || !q.contorno) continue;
+    for (const v of q.contorno) {
+      const dd = p.distanceTo(mapa.latLngToContainerPoint(v));
+      if (dd < dist) { dist = dd; melhor = v; }
+    }
+  }
+  return melhor ? [...melhor] : [ll.lat, ll.lng];
+}
+
+function desenharEdicao() {
+  const { pts, camada } = edicao;
+  camada.clearLayers();
+  const poli = L.polygon(pts, { color: '#1a56db', weight: 3, fillOpacity: 0.15, interactive: false }).addTo(camada);
+  pts.forEach((p, i) => {
+    const prox = pts[(i + 1) % pts.length], meio = [(p[0] + prox[0]) / 2, (p[1] + prox[1]) / 2];
+    L.marker(meio, { icon: L.divIcon({ className: 'meio', iconSize: [18, 18] }), title: 'criar ponto' })
+      .on('click', () => { pts.splice(i + 1, 0, meio); desenharEdicao(); }).addTo(camada);
+  });
+  pts.forEach((p, i) => {
+    L.marker(p, { draggable: true, icon: L.divIcon({ className: 'vert', iconSize: [26, 26] }), title: 'arraste; toque para apagar' })
+      .on('drag', e => { pts[i] = [e.latlng.lat, e.latlng.lng]; poli.setLatLngs(pts); })
+      .on('dragend', e => { pts[i] = ima(e.target.getLatLng()); desenharEdicao(); })
+      .on('click', () => {
+        if (pts.length <= 3) return ctxAtual.toast('O contorno precisa de pelo menos 3 pontos');
+        if (confirm('Apagar este ponto?')) { pts.splice(i, 1); desenharEdicao(); }
+      }).addTo(camada);
+  });
+}
+
+function fecharEdicao() {
+  edicao?.camada.remove();
+  edicao = null;
+  barra();
+  desenhar(false);
+}
+
+// Salvar: ruas recalculadas pelo contorno (≥ 25 m junto à borda) + incluídas à mão + as que já têm imóveis.
+async function salvarEdicao() {
+  const { S, salvar, toast } = ctxAtual;
+  const q = S.quarteiroes[edicao.qid];
+  const geo = S.bairros?.[q.bairroId]?.ruasGeo || S.bairro?.ruasGeo;
+  const ruas = unirRuas(geo ? ruasDoContorno(edicao.pts, geo) : q.ruas, q.ruasManuais || [],
+    Object.values(S.imoveis).filter(i => i.quarteiraoId === q.id).map(i => i.rua));
+  await salvar('quarteiroes', { ...q, contorno: edicao.pts, contornoEditado: true, ruas });
+  fecharEdicao();
+  toast(`Contorno do Q${q.num} salvo · ruas: ${ruas.join(', ') || 'nenhuma'}`);
+}
+
+function barra() {
+  const { view, esc, S } = ctxAtual;
+  if (!edicao) {
+    view.innerHTML = `<div class="barra"><button id="baixar">Baixar mapa (ruas) desta área</button></div>`;
+    view.querySelector('#baixar').addEventListener('click', e => baixarArea(e.target));
+    return;
+  }
+  view.innerHTML = `<div class="barra edicao"><p><b>Ajustando o contorno do Q${esc(S.quarteiroes[edicao.qid].num)}.</b>
+    Arraste os pontos grandes até as esquinas. Toque num ponto pequeno para criar um ponto. Toque num ponto grande para apagá-lo.</p>
+    <div class="g2"><button class="prim" id="salvarc">Salvar contorno</button><button id="cancelc">Cancelar</button></div></div>`;
+  view.querySelector('#salvarc').addEventListener('click', salvarEdicao);
+  view.querySelector('#cancelc').addEventListener('click', fecharEdicao);
 }
 
 function desenhar(enquadrar) {
@@ -42,12 +131,13 @@ function desenhar(enquadrar) {
   contornos.clearLayers();
   pontos.clearLayers();
   for (const q of Object.values(S.quarteiroes)) {
-    if (!q.contorno) continue;
+    if (!q.contorno || q.id === edicao?.qid) continue;
     const n = ix.imoveis(q.id).length;
     L.polygon(q.contorno, { color: COR_SIT[ix.situacao(q.id, ciclo)], weight: 3, fillOpacity: 0.1 })
       .bindTooltip(esc(q.num), { permanent: true, direction: 'center', className: 'qnum' })
       .bindPopup(`<b>Q${esc(q.num)}</b> · Croqui: ${q.imoveisCroqui ?? '?'} imóveis · Cadastrados: ${n}<br>
-        <a class="btn prim" href="#q/${esc(q.id)}">Trabalhar neste quarteirão</a>`)
+        <a class="btn prim" href="#q/${esc(q.id)}">Trabalhar neste quarteirão</a>
+        <button class="link" data-edit="${esc(q.id)}">Ajustar contorno</button>`)
       .addTo(contornos);
   }
   for (const im of Object.values(S.imoveis)) {
@@ -63,7 +153,7 @@ function desenhar(enquadrar) {
   if (enquadrar && contornos.getLayers().length) mapa.fitBounds(contornos.getBounds(), { padding: [10, 10] });
   const sem = Object.values(S.quarteiroes).filter(q => !q.contorno).sort((a, b) => ordemQuart(a.num, b.num));
   document.querySelector('#semcont').innerHTML = sem.length
-    ? 'Sem contorno: ' + sem.map(q => `<a href="#q/${esc(q.id)}">Q${esc(q.num)}</a>`).join(' · ')
+    ? 'Sem contorno: ' + sem.map(q => `<a href="#q/${esc(q.id)}">Q${esc(q.num)}</a> <button class="link" data-edit="${esc(q.id)}">desenhar</button>`).join(' · ')
     : (Object.keys(S.quarteiroes).length ? 'Amarelo: não iniciado · laranja: em andamento · verde: concluído.' : 'Carregue o bairro na aba Dados.');
 }
 
@@ -98,9 +188,8 @@ async function baixarArea(btn) {
 
 export function telaMapa(ctx) {
   ctxAtual = ctx;
-  ctx.view.innerHTML = `<div class="barra"><button id="baixar">Baixar mapa (ruas) desta área</button></div>`;
   const primeira = !mapa;
   if (primeira) criar();
-  ctx.view.querySelector('#baixar').addEventListener('click', e => baixarArea(e.target));
+  barra();
   requestAnimationFrame(() => { mapa.invalidateSize(); desenhar(primeira); });
 }
