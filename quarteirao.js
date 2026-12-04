@@ -2,7 +2,7 @@
 import { hojeISO, ordemQuart, parseQuarteiroes, cicloDaData } from './logic.js';
 import { normalizar, quarteiraoId } from './modelo.js';
 import { del } from './db.js';
-import { painel } from './registro.js';
+import { painel, intervaloPeriodo } from './registro.js';
 import { LEGENDA, TIPO_NOME } from './ficha.js'; // usados só ao desenhar (import circular seguro)
 
 export const DIFICULDADES = ['fácil', 'normal', 'difícil', 'muito difícil'];
@@ -125,10 +125,14 @@ export function telaRua(ctx, id, rua) {
 }
 
 // ---------- painel (dashboard) da aba Quarteirões ----------
-let periodo = 'ciclo';
-const PERIODOS = { hoje: 'Hoje', ciclo: 'Ciclo atual', tudo: 'Tudo' };
+let periodo = 'ciclo', de = '', ate = '', ordem = 'num', editando = null;
+const PERIODOS = { hoje: 'Hoje', ontem: 'Ontem', ciclo: 'Ciclo atual', '30d': 'Últimos 30 dias', '90d': 'Últimos 90 dias',
+  '6m': 'Últimos 6 meses', ano: 'Este ano', datas: 'De uma data até outra', tudo: 'Tudo' };
+const ORDENS = { num: 'Número', nao: 'Não iniciados primeiro', andamento: 'Em andamento primeiro', concluido: 'Concluídos primeiro',
+  difMais: 'Mais difíceis primeiro', difMenos: 'Mais fáceis primeiro' };
+const siglas = c => Object.entries(c).sort((a, b) => b[1] - a[1]).map(([t, v]) => `${t} ${v}`).join(' · ');
 const num = x => Number(x).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
-const tile = (rot, val, dica = '') => `<div class="tile"${dica ? ` title="${dica}"` : ''}><span>${rot}</span><b>${val}</b></div>`;
+const tile = (rot, val, sub = '') => `<div class="tile"><span>${rot}</span><b>${val}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
 // Lista de barras: um tom só (verde do app), número ao lado; o nome completo aparece ao parar o dedo/mouse.
 const barras = (esc, itens) => {
   const max = Math.max(1, ...itens.map(i => i.v));
@@ -138,21 +142,28 @@ const barras = (esc, itens) => {
 
 function painelHtml(S, esc, ciclo) {
   const hoje = hojeISO();
-  const filtro = { hoje: v => v.data === hoje, ciclo: v => S.dias[v.data]?.ciclo === ciclo, tudo: () => true }[periodo];
+  const iv = intervaloPeriodo(periodo, hoje, de, ate);
+  const filtro = periodo === 'ciclo' ? v => S.dias[v.data]?.ciclo === ciclo : iv ? v => v.data >= iv[0] && v.data <= iv[1] : () => true;
   const p = painel(Object.values(S.visitas).filter(filtro), S.imoveis);
   const ims = Object.values(S.imoveis).filter(i => !S.bairro || i.bairroId === S.bairro.id);
   const porTipo = {};
   for (const i of ims) porTipo[i.tipo] = (porTipo[i.tipo] || 0) + 1;
   const croqui = Object.values(S.quarteiroes).reduce((s, q) => s + (Number(q.imoveisCroqui) || 0), 0);
   const d = p.depositos, km = p.distanciaM >= 1000 ? `${num(p.distanciaM / 1000)} km` : `${Math.round(p.distanciaM)} m`;
-  return `<div class="seg periodo">${Object.entries(PERIODOS).map(([k, t]) => `<button type="button" data-periodo="${k}" class="${k === periodo ? 'on' : ''}">${t}</button>`).join('')}</div>
-    <section class="bloco"><h3>Imóveis visitados</h3><div class="tiles">${tile('Visitados', num(p.visitas.total))}${tile('Inspecionados', num(p.visitas.inspecionados))}
-      ${tile('Fechados', num(p.visitas.fechados))}${tile('Recusados', num(p.visitas.recusados))}</div></section>
+  const tp = p.tipos;
+  return `<div class="periodo"><label>Período <select id="periodo">${Object.entries(PERIODOS).map(([k, t]) =>
+      `<option value="${k}" ${k === periodo ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    ${periodo === 'datas' ? `<div class="datas"><label>De <input type="date" id="de" value="${de || hoje}"></label>
+      <label>Até <input type="date" id="ate" value="${ate || hoje}"></label></div>` : ''}
+    ${iv && periodo !== 'hoje' ? `<p class="nota">${iv[0] === iv[1] ? iv[0].split('-').reverse().join('/') : `${iv[0].split('-').reverse().join('/')} a ${iv[1].split('-').reverse().join('/')}`}</p>` : ''}</div>
+    <section class="bloco"><h3>Imóveis visitados</h3><div class="tiles">${tile('Visitados', num(p.visitas.total), siglas(tp.total))}
+      ${tile('Inspecionados', num(p.visitas.inspecionados), siglas(tp.inspecionados))}
+      ${tile('Fechados', num(p.visitas.fechados), siglas(tp.fechados))}${tile('Recusados', num(p.visitas.recusados), siglas(tp.recusados))}</div></section>
     <section class="bloco"><h3>Coletas</h3><div class="tiles">${tile('Coletas', num(p.coletas.coletas))}${tile('Larvas', num(p.coletas.larvas))}
-      ${tile('Pupas', num(p.coletas.pupas))}${tile('Visitas com coleta', num(p.coletas.visitasComColeta))}${tile('Endereços com coleta', num(p.coletas.enderecosComColeta))}</div></section>
-    <section class="bloco"><h3>Imóveis do bairro</h3><div class="tiles">${tile('Cadastrados', num(ims.length))}${tile('No croqui', num(croqui))}</div>
+      ${tile('Pupas', num(p.coletas.pupas))}${tile('Endereços com coleta', num(p.coletas.enderecosComColeta))}</div></section>
+    <section class="bloco"><h3>Imóveis do bairro</h3><div class="tiles">${tile('Total', num(croqui))}${tile('Cadastrados', num(ims.length))}</div>
       ${ims.length ? barras(esc, Object.entries(porTipo).sort((a, b) => b[1] - a[1]).map(([t, v]) => ({ rot: t, nome: TIPO_NOME[t] || t, v }))) : ''}
-      <p class="nota">Total do bairro, em qualquer período.</p></section>
+      <p class="nota">Bairro inteiro, em qualquer período. Total: soma dos quarteirões; cadastrados: os já registrados no app.</p></section>
     <section class="bloco"><h3>Depósitos</h3><div class="tiles">${tile('Inspecionados', num(d.inspecionados))}${tile('Eliminados', num(d.eliminados))}
       ${tile('Tratamento mecânico', num(d.mecanico))}${tile('Com larvicida', num(d.larvicida))}${tile('Larvicida (g)', num(d.gramas))}</div>
       ${barras(esc, Object.entries(d.porTipo).map(([k, v]) => ({ rot: k, nome: LEGENDA[k], v })))}</section>
@@ -164,13 +175,24 @@ export function telaQuarteiroes(ctx) {
   const { S, view, esc, br, salvar, toast } = ctx;
   const ciclo = cicloAtual(S);
   const ix = indice(S);
-  const qs = Object.values(S.quarteiroes).sort((a, b) => ordemQuart(a.num, b.num));
-  const sits = qs.map(q => ix.situacao(q.id, ciclo));
+  const sitDe = Object.fromEntries(Object.values(S.quarteiroes).map(q => [q.id, ix.situacao(q.id, ciclo)]));
+  const dif = q => (q.dificuldade ? DIFICULDADES.indexOf(q.dificuldade) : -1);
+  const chave = { num: () => 0, nao: q => sitDe[q.id] !== 'nao', andamento: q => sitDe[q.id] !== 'andamento',
+    concluido: q => sitDe[q.id] !== 'concluido', difMais: q => -dif(q), difMenos: q => (q.dificuldade ? dif(q) : 99) }[ordem];
+  const qs = Object.values(S.quarteiroes).sort((a, b) => (chave(a) - chave(b)) || ordemQuart(a.num, b.num));
+  const sits = qs.map(q => sitDe[q.id]);
   const nc = sits.filter(s => s === 'concluido').length;
   view.innerHTML = `<h2>Painel</h2>${painelHtml(S, esc, ciclo)}
     <h2>Quarteirões${ciclo ? ` · ciclo ${esc(ciclo)}` : ''}</h2>
-    ${ciclo ? `<p>${nc}/${qs.length} concluídos</p>` : '<p class="nota">Comece o dia na aba Hoje para acompanhar o ciclo.</p>'}
+    ${ciclo ? `<p>${nc}/${qs.length} concluídos · ${sits.filter(s => s === 'andamento').length} em andamento · ${sits.filter(s => s === 'nao').length} não iniciados</p>`
+      : '<p class="nota">Comece o dia na aba Hoje para acompanhar o ciclo.</p>'}
+    <label class="ordem">Ordenar por <select id="ordem">${Object.entries(ORDENS).map(([k, t]) => `<option value="${k}" ${k === ordem ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     <ul class="qs">${qs.map((q, i) => {
+      if (editando === q.id) return `<li><form id="editq" class="card qedit"><h3>Editar quarteirão ${esc(q.num)}</h3>
+        <label>Número <input name="num" value="${esc(q.num)}" required></label>
+        <label>Quantidade de imóveis <input name="tot" type="number" min="0" inputmode="numeric" value="${esc(q.imoveisCroqui ?? '')}"></label>
+        <label>Dificuldade <select name="dif"><option value="">—</option>${DIFICULDADES.map(d => `<option ${d === q.dificuldade ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
+        <div class="linha"><button class="prim">Salvar</button><button type="button" id="cancq">Cancelar</button></div></form></li>`;
       const sit = S.situacoes[`${ciclo}|${q.id}`];
       const txt = { concluido: `concluído em ${br(sit?.concluidoEm)}`, andamento: 'em andamento', nao: 'não iniciado' }[sits[i]];
       const removivel = q.origem === 'local' && !ix.imoveis(q.id).length;
@@ -178,11 +200,29 @@ export function telaQuarteiroes(ctx) {
         <select data-dif="${esc(q.id)}" aria-label="dificuldade do quarteirão ${esc(q.num)}"><option value="">dificuldade</option>${DIFICULDADES.map(d =>
           `<option ${d === q.dificuldade ? 'selected' : ''}>${d}</option>`).join('')}</select>
         ${ciclo ? `<button data-conc="${esc(q.id)}">${sits[i] === 'concluido' ? 'Reabrir' : 'Concluir'}</button>` : ''}
+        <button data-edq="${esc(q.id)}" aria-label="editar quarteirão ${esc(q.num)}">✎</button>
         ${removivel ? `<button class="perigo" data-rm="${esc(q.id)}" aria-label="remover quarteirão ${esc(q.num)}">×</button>` : ''}</li>`;
     }).join('') || '<li class="nota">Nenhum quarteirão. Carregue o bairro na aba Dados.</li>'}</ul>
     ${S.bairro ? `<form id="addq" class="card"><h3>+ Quarteirão sem contorno</h3>
       <label>Números (ex.: 80 81 90-92) <input name="nums" required></label><button class="prim">Adicionar</button></form>` : ''}`;
-  view.querySelectorAll('[data-periodo]').forEach(b => b.addEventListener('click', () => { periodo = b.dataset.periodo; telaQuarteiroes(ctx); }));
+  const re = () => { const y = scrollY; telaQuarteiroes(ctx); scrollTo(0, y); };
+  view.querySelector('#periodo').addEventListener('change', e => { periodo = e.target.value; re(); });
+  view.querySelector('#de')?.addEventListener('change', e => { de = e.target.value; re(); });
+  view.querySelector('#ate')?.addEventListener('change', e => { ate = e.target.value; re(); });
+  view.querySelector('#ordem').addEventListener('change', e => { ordem = e.target.value; re(); });
+  view.querySelectorAll('[data-edq]').forEach(b => b.addEventListener('click', () => { editando = b.dataset.edq; re(); }));
+  view.querySelector('#cancq')?.addEventListener('click', () => { editando = null; re(); });
+  view.querySelector('#editq')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const q = S.quarteiroes[editando], f = e.target, novo = f.num.value.trim();
+    // o id não muda (imóveis e situações apontam para ele); só o número mostrado
+    if (Object.values(S.quarteiroes).some(o => o.id !== q.id && normalizar(String(o.num)) === normalizar(novo)))
+      return toast(`Já existe o quarteirão ${novo}`);
+    await salvar('quarteiroes', { ...q, num: novo, imoveisCroqui: f.tot.value === '' ? null : Number(f.tot.value), dificuldade: f.dif.value || null });
+    editando = null;
+    toast('Quarteirão salvo');
+    re();
+  });
   view.querySelectorAll('[data-conc]').forEach(b => b.addEventListener('click', async () => {
     const qid = b.dataset.conc, key = `${ciclo}|${qid}`;
     await salvar('situacoes', { key, ciclo, quarteiraoId: qid, concluidoEm: S.situacoes[key]?.concluidoEm ? null : hojeISO() });
@@ -200,7 +240,7 @@ export function telaQuarteiroes(ctx) {
     let n = 0;
     for (const num of parseQuarteiroes(e.target.nums.value)) {
       const id = quarteiraoId(S.bairro.id, num);
-      if (S.quarteiroes[id]) continue;
+      if (S.quarteiroes[id] || Object.values(S.quarteiroes).some(o => String(o.num) === String(num))) continue;
       await salvar('quarteiroes', { id, bairroId: S.bairro.id, num, imoveisCroqui: null, contorno: null, ruas: [], dificuldade: null, origem: 'local' });
       n++;
     }

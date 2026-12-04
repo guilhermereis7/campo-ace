@@ -189,11 +189,32 @@ export function painel(visitas, imoveis) {
     visitas: { total: vs.length, inspecionados: insp.filter(v => v.insp !== false).length,
       fechados: vs.filter(v => v.situacao === 'F').length, recusados: vs.filter(v => v.situacao === 'R').length },
     coletas: { coletas: info.length, larvas: info.reduce((s, a) => s + n(a.larvas), 0), pupas: info.reduce((s, a) => s + n(a.pupas), 0),
-      visitasComColeta: vs.filter(v => v.amostras?.length).length,
       enderecosComColeta: new Set(vs.filter(v => v.amostras?.length).map(v => v.imovelId)).size },
     depositos: { porTipo, inspecionados: Object.values(porTipo).reduce((a, b) => a + b, 0), eliminados: insp.reduce((s, v) => s + n(v.elim), 0),
       mecanico: insp.reduce((s, v) => s + (v.mec ? n(v.mecQtde) : 0), 0), larvicida: insp.reduce((s, v) => s + (v.larv ? n(v.larvQtde) : 0), 0),
       gramas: insp.reduce((s, v) => s + (v.larv ? n(v.larvGramas) : 0), 0) },
+    tipos: Object.fromEntries(Object.entries({ total: vs, inspecionados: insp.filter(v => v.insp !== false),
+      fechados: vs.filter(v => v.situacao === 'F'), recusados: vs.filter(v => v.situacao === 'R') }).map(([k, l]) => {
+      const c = {};
+      for (const v of l) { const t = imoveis[v.imovelId]?.tipo || '?'; c[t] = (c[t] || 0) + 1; }
+      return [k, c];
+    })),
     distanciaM,
   };
+}
+
+// Período do painel → [início, fim] em 'AAAA-MM-DD' (inclusivo); 'tudo' → null. Contas em UTC para não sofrer com fuso.
+const somaDias = (iso, d) => { const x = new Date(iso + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + d); return x.toISOString().slice(0, 10); };
+export function intervaloPeriodo(periodo, hoje, de, ate) {
+  if (periodo === 'datas') { const a = de || hoje, b = ate || hoje; return a <= b ? [a, b] : [b, a]; }
+  if (periodo === '6m') { // mesmo dia 6 meses atrás (31/03 → 30/09, sem estourar o mês), +1 dia
+    const [y, m, d] = hoje.split('-').map(Number), x = new Date(Date.UTC(y, m - 7, 1));
+    x.setUTCDate(Math.min(d, new Date(Date.UTC(y, m - 6, 0)).getUTCDate()));
+    return [somaDias(x.toISOString().slice(0, 10), 1), hoje];
+  }
+  const ini = { hoje: 0, ontem: -1, '30d': -29, '90d': -89 }[periodo];
+  if (periodo === 'ontem') return [somaDias(hoje, -1), somaDias(hoje, -1)];
+  if (ini !== undefined) return [somaDias(hoje, ini), hoje];
+  if (periodo === 'ano') return [hoje.slice(0, 4) + '-01-01', hoje];
+  return null;
 }

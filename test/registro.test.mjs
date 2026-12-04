@@ -146,8 +146,29 @@ test('painel: visitas, coletas, depósitos, tratamentos e distância entre imóv
     { imovelId: 'b', data: 'd2', criado: 6, situacao: 'I', deOutro: true, amostras: [1] }];
   const p = painel(vs, ims);
   assert.deepEqual(p.visitas, { total: 5, inspecionados: 2, fechados: 1, recusados: 1 });
-  assert.deepEqual(p.coletas, { coletas: 3, larvas: 5, pupas: 1, visitasComColeta: 2, enderecosComColeta: 1 });
+  assert.deepEqual(p.coletas, { coletas: 3, larvas: 5, pupas: 1, enderecosComColeta: 1 });
   assert.deepEqual(p.depositos.porTipo, { A1: 2, A2: 0, B: 1, C: 0, D1: 0, D2: 0, E: 1 });
   assert.deepEqual([p.depositos.inspecionados, p.depositos.eliminados, p.depositos.mecanico, p.depositos.larvicida, p.depositos.gramas], [4, 1, 2, 1, 1.5]);
   assert.ok(Math.abs(p.distanciaM - 200) < 1); // d1: a→b (100 m; c é estimado); d2: a→b (100 m)
+});
+
+test('painel: siglas do tipo do imóvel em cada grupo de visitas', async () => {
+  const { painel } = await import('../registro.js');
+  const ims = { a: { tipo: 'R' }, b: { tipo: 'C' }, c: {} };
+  const vs = [{ imovelId: 'a', situacao: 'I' }, { imovelId: 'a', situacao: 'I', insp: false }, { imovelId: 'b', situacao: 'F' },
+    { imovelId: 'c', situacao: 'R' }, { imovelId: 'b', situacao: 'I', deOutro: true }];
+  assert.deepEqual(painel(vs, ims).tipos, { total: { R: 2, C: 1, '?': 1 }, inspecionados: { R: 1 }, fechados: { C: 1 }, recusados: { '?': 1 } });
+});
+
+test('intervaloPeriodo: hoje, ontem, últimos 30/90 dias, 6 meses, ano e datas escolhidas', async () => {
+  const { intervaloPeriodo } = await import('../registro.js');
+  const h = '2026-03-31';
+  assert.deepEqual(intervaloPeriodo('hoje', h), ['2026-03-31', '2026-03-31']);
+  assert.deepEqual(intervaloPeriodo('ontem', h), ['2026-03-30', '2026-03-30']);
+  assert.deepEqual(intervaloPeriodo('30d', h), ['2026-03-02', '2026-03-31']);
+  assert.deepEqual(intervaloPeriodo('90d', h), ['2026-01-01', '2026-03-31']);
+  assert.deepEqual(intervaloPeriodo('6m', h), ['2025-10-01', '2026-03-31']);
+  assert.deepEqual(intervaloPeriodo('ano', h), ['2026-01-01', '2026-03-31']);
+  assert.deepEqual(intervaloPeriodo('datas', h, '2026-02-10', '2026-02-01'), ['2026-02-01', '2026-02-10']); // invertidas: corrige
+  assert.equal(intervaloPeriodo('tudo', h), null);
 });

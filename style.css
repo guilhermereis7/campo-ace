@@ -163,3 +163,12 @@ textarea { display: block; width: 100%; font: inherit; padding: 10px; border: 2p
 .barras i { display: block; height: 12px; background: var(--suave); border-radius: 4px; overflow: hidden; }
 .barras em { display: block; height: 100%; background: var(--verde); border-radius: 0 4px 4px 0; }
 .barras b { text-align: right; font-variant-numeric: tabular-nums; }
+.periodo select, .ordem select { width: 100%; }
+.datas { display: flex; gap: 8px; }
+.datas label { flex: 1; }
+.tile small { display: block; font-size: 14px; color: var(--cinza); margin-top: 2px; }
+.ordem { display: block; margin: 8px 0; }
+.qedit label { display: block; margin: 6px 0; }
+.qs li { flex-wrap: wrap; }
+.qs li span { min-width: 7em; }
+.qs li > form { flex: 1; }
