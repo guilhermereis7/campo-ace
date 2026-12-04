@@ -4,7 +4,8 @@ const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'logic.js', 'vendor/le
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)));
+  // cache: 'reload' evita copiar arquivos velhos do cache HTTP do navegador logo após uma publicação
+  e.waitUntil(caches.open(V).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))));
   self.skipWaiting();
 });
 

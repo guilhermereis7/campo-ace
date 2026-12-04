@@ -11,6 +11,7 @@ main.folha { max-width: none; }
 h2 { font-size: 20px; margin: 18px 0 8px; }
 h3 { font-size: 18px; margin: 14px 0 6px; }
 label { display: block; font-weight: 600; margin: 8px 0; }
+[hidden] { display: none !important; }
 input, select { display: block; width: 100%; font: inherit; padding: 10px; min-height: 48px; border: 2px solid var(--borda); border-radius: 8px; background: #fff; color: #000; margin-top: 4px; }
 input[type=checkbox] { width: 28px; min-height: 28px; height: 28px; display: inline-block; vertical-align: middle; margin: 0 8px 0 0; }
 button, .btn { font: inherit; font-weight: 600; min-height: 52px; padding: 10px 14px; border: 2px solid var(--borda); border-radius: 10px; background: #fff; color: #000;

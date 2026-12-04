@@ -34,6 +34,12 @@ test('migrarV1 é determinística (reabrir no meio não duplica)', () => {
   assert.deepEqual(migrarV1({ linhas, dias, quarts, cfg: {} }), migrarV1({ linhas, dias, quarts, cfg: {} }));
 });
 
+test('migrarV1 completa o código da localidade com zeros (34 → 00034)', () => {
+  const r = migrarV1({ linhas, dias: [{ ...dias[0], codLoc: ' 34' }], quarts, cfg: {} });
+  assert.equal(r.bairro.id, 'b00034');
+  assert.equal(r.imoveis[0].quarteiraoId, 'b00034-q12');
+});
+
 const vazio = { bairros: [], quarteiroes: [], imoveis: [], visitas: [], situacoes: [] };
 const pacote = { app: 'campo-ace', tipo: 'bairro', versao: 1,
   bairro: { id: 'b00034', nome: 'Rondônia', codigo: '00034', estrato: '6', municipio: 'Novo Hamburgo', codMun: '13409' },

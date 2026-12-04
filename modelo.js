@@ -25,7 +25,9 @@ export function migrarV1({ linhas = [], dias = [], quarts = [], cfg = {} }) {
     const k = `${d.codLoc}|${d.nomeLoc}`;
     cont.set(k, (cont.get(k) || 0) + 1);
   }
-  const [codigo = '', nome = ''] = ([...cont].sort((a, b) => b[1] - a[1])[0]?.[0] || '|').split('|');
+  const [cod = '', nome = ''] = ([...cont].sort((a, b) => b[1] - a[1])[0]?.[0] || '|').split('|');
+  // código digitado à mão na v1 ("34", "034") vira o de 5 dígitos do arquivo do bairro ("00034")
+  const codigo = /^\d{1,5}$/.test(cod.trim()) ? cod.trim().padStart(5, '0') : cod.trim();
   const bid = bairroId(codigo);
   const bairro = { id: bid, nome, codigo, estrato: '', municipio: '', codMun: '' };
   const diaDe = Object.fromEntries(dias.map(d => [d.data, d]));
