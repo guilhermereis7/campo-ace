@@ -19,7 +19,7 @@ export function telaEndereco(ctx, id) {
       <a href="${esc(linkGoogle(im.rua, im.numero, S.bairros?.[im.bairroId] || S.bairro))}" target="_blank" rel="noopener">Ver no Google Maps</a></p>
     <label>Tipo do imóvel <select id="tipo">${TIPOS.map(t => `<option value="${t}" ${t === im.tipo ? 'selected' : ''}>${t} — ${TIPO_NOME[t]}</option>`).join('')}</select></label>
     <div class="card resumo">
-      <p>Visitado <b>${r.visitas}</b> ${r.visitas === 1 ? 'vez' : 'vezes'} · <b>${r.coletas}</b> ${r.coletas === 1 ? 'coleta' : 'coletas'}${
+      <p>Visitado <b>${r.visitas}</b> ${r.visitas === 1 ? 'vez' : 'vezes'} · <b>${r.coletas}</b> ${r.coletas === 1 ? 'coleta' : 'coletas'} (${r.amostras} ${r.amostras === 1 ? 'amostra' : 'amostras'})${
         r.complementos ? ` · <b>${r.complementos}</b> complemento(s)` : ''}${r.casas ? ` · condomínio com <b>${r.casas}</b> casa(s)` : ''}</p>
       <p>Limpeza ${nota('limpeza')} · Segurança ${nota('seguranca')} · Moradores ${nota('moradores')}</p>
       <p>Marcadores: ${flags.length ? flags.map(esc).join(' · ') : 'nenhum'}</p>

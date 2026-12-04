@@ -85,8 +85,8 @@ test('resumo do endereço: visitas por dia, coletas, médias, complementos e cas
   const vs = [{ data: '2026-12-01', amostras: [1, 2], limpeza: 4, seguranca: 5, moradores: 3 },
     { data: '2026-12-01', seq: '3', amostras: [], limpeza: 2 },
     { data: '2026-12-05', compl: '2', amostras: [7], seguranca: 2 }];
-  assert.deepEqual(resumoEndereco(vs), { visitas: 2, coletas: 3, limpeza: 3, seguranca: 3.5, moradores: 3, complementos: 2, casas: 3 });
-  assert.deepEqual(resumoEndereco([]), { visitas: 0, coletas: 0, limpeza: null, seguranca: null, moradores: null, complementos: 0, casas: 0 });
+  assert.deepEqual(resumoEndereco(vs), { visitas: 2, coletas: 2, amostras: 3, limpeza: 3, seguranca: 3.5, moradores: 3, complementos: 2, casas: 3 });
+  assert.deepEqual(resumoEndereco([]), { visitas: 0, coletas: 0, amostras: 0, limpeza: null, seguranca: null, moradores: null, complementos: 0, casas: 0 });
 });
 
 test('mesmo endereço no mesmo dia: próxima sequência e complemento entre as visitas de hoje', async () => {
@@ -117,4 +117,17 @@ test('resumo do quarteirão: imóveis por tipo, médias dos endereços e tempo d
   assert.equal(r.seguranca, 2); assert.equal(r.moradores, 5);
   assert.equal(r.minutos, 45); // dia 1: 30 min + 1 intervalo médio (15); dia 2: 1 visita, sem tempo medido
   assert.equal(resumoQuarteirao(ims, vs, d => ciclo[d], []).minutos, null);
+});
+
+test('fichas das amostras: uma por amostra, na ordem do número, com os dados do endereço já preenchidos', async () => {
+  const { fichasAmostras } = await import('../registro.js');
+  const S = { imoveis: { i1: { id: 'i1', bairroId: 'b', quarteiraoId: 'q', rua: 'Rua Travessão', numero: '45', tipo: 'R' } },
+    quarteiroes: { q: { num: '37' } }, bairros: { b: { nome: 'Rondônia', estrato: '6', municipio: 'Novo Hamburgo' } } };
+  const vs = [{ imovelId: 'i1', data: '2026-12-04', agente: 'Ana', seq: '2', amostras: [59, 58],
+    amostraInfo: { 58: { deposito: 'garrafa', codigo: 'B', larvas: 3, pupas: 1, obs: '' } } }];
+  const f = fichasAmostras(vs, S);
+  assert.deepEqual(f.map(x => x.numero), [58, 59]);
+  assert.deepEqual(f[0], { numero: 58, municipio: 'Novo Hamburgo', bairro: 'Rondônia', estrato: '6', quart: '37', casa: '45 seq 2',
+    rua: 'Rua Travessão', tipo: 'R', deposito: 'garrafa', codigo: 'B', larvas: 3, pupas: 1, agente: 'Ana', data: '2026-12-04', obs: '' });
+  assert.equal(f[1].codigo, ''); assert.equal(f[1].larvas, 0); // amostra ainda sem ficha preenchida
 });

@@ -1,12 +1,14 @@
 // Ficha do imóvel e da visita: cadastro (rua do quarteirão, nº, seq/compl automáticos, tipo), situação e inspeção.
 import { DEP, TIPOS, turno } from './logic.js';
 import { normalizar } from './modelo.js';
-import { proximoDoDia, proximaAmostra, faixaAmostras, passoGramas, validarImovel, estimarPosicao, naBorda } from './registro.js';
+import { fichasAmostras, proximoDoDia, proximaAmostra, faixaAmostras, passoGramas, validarImovel, estimarPosicao, naBorda } from './registro.js';
 import { endereco, linkGoogle, ruaAtual, marcarRua, confirmarRua, irRua } from './quarteirao.js';
 import { del } from './db.js';
 
 export const TIPO_NOME = { R: 'Residencial', C: 'Comércio', TB: 'Terreno baldio', PE: 'Ponto estratégico', O: 'Outro' };
 export const SIT_NOME = { I: 'Inspecionado', F: 'Fechado', R: 'Recusado' };
+// Sugestões para o campo Depósito da ficha da amostra (texto livre).
+const DEP_SUGEST = ['Garrafa', 'Pneu', 'Vaso de planta', 'Prato de vaso', 'Balde', 'Panela', 'Bacia', "Caixa d'água", 'Calha', 'Ralo', 'Lona', 'Entulho', 'Lixo', 'Bebedouro de animal', 'Bromélia'];
 const LEGENDA = {
   A1: "Caixa d'água elevada (consumo humano)", A2: 'Outros armazenamentos baixos (consumo humano)',
   B: 'Pequenos depósitos móveis', C: 'Depósitos fixos', D1: 'Pneus e materiais rodantes',
@@ -105,12 +107,13 @@ export function telaFicha(ctx, modo, id) {
       <p class="rot">Depósitos inspecionados <button type="button" class="link" id="leg">legenda</button></p>
       <ul class="leg" id="legenda" hidden>${DEP.map(k => `<li><b>${k}</b> ${LEGENDA[k]}</li>`).join('')}</ul>
       <div class="cnts">${DEP.map(k => cnt('dep.' + k, k, v.dep?.[k])).join('')}</div>
-      <p class="rot">Amostras</p>
-      <div class="cnt"><span>Tubitos</span>
+      <p class="rot">Coletas</p>
+      <div class="cnt"><span>Amostras</span>
         <button type="button" id="amMenos" aria-label="remover a última amostra">−</button>
         <output id="amQt">0</output>
         <button type="button" id="amMais" aria-label="acrescentar amostra">+</button></div>
       <p class="nota" id="amInfo"></p>
+      <ul class="amlista" id="amLista"></ul>
       <p class="rot">Depósitos eliminados</p>
       ${cnt('elim', 'Quantidade', v.elim)}
       <p class="rot">Tratamento</p>
@@ -136,6 +139,8 @@ export function telaFicha(ctx, modo, id) {
       ${orig ? '<button type="button" class="perigo" id="excluir">Excluir esta visita</button>' : ''}
       <a class="btn" href="${im.rua ? `#rua/${esc(q.id)}/${encodeURIComponent(im.rua)}` : `#q/${esc(q.id)}`}">Cancelar</a>
     </div>
+  <div id="amFicha" class="amficha" hidden></div>
+    <datalist id="depsug">${DEP_SUGEST.map(d => `<option value="${d}">`).join('')}</datalist>
   </form>`;
 
   const form = view.querySelector('#ficha');
@@ -147,10 +152,49 @@ export function telaFicha(ctx, modo, id) {
     const f = faixaAmostras(v.amostras);
     $('#amQt').textContent = f.tubitos;
     $('#amInfo').textContent = (f.tubitos ? `Inicial ${f.ini} · Final ${f.fim} · ` : '') + `Próxima: ${proxAm()}`;
+    $('#amLista').innerHTML = v.amostras.map(num => {
+      const a = v.amostraInfo?.[num];
+      const txt = a?.codigo ? [a.codigo, a.deposito, `${a.larvas} larva(s)`, `${a.pupas} pupa(s)`].filter(Boolean).join(' · ') : 'falta preencher a ficha';
+      return `<li><button type="button" data-am="${num}">Amostra ${num} · ${esc(txt)}</button></li>`;
+    }).join('');
   };
   scTxt();
   amostras();
   if (modo === 'novo' && im.rua) el.numero.focus();
+
+  // Ficha de informação da amostra, na ordem do papel: o agente preenche depósito, código, larvas, pupas e observações.
+  let amAberta = null; // { num, nova }
+  const abrirAmostra = (num, nova) => {
+    amAberta = { num, nova };
+    const f = fichasAmostras([{ ...v, imovelId: '_', amostras: [num], agente: orig?.agente ?? (S.cfg.agente || ''), data: dia.data }],
+      { imoveis: { _: { ...im, rua: el.rua.value.trim() || im.rua, numero: el.numero.value.trim() || im.numero, tipo: el.tipo.value } },
+        quarteiroes: S.quarteiroes, bairros: S.bairros })[0];
+    const lin = (rot, val) => `<p><span>${rot}</span> <b>${esc(val || '—')}</b></p>`;
+    $('#amFicha').innerHTML = `<h3>Ficha da amostra</h3>
+      ${lin('Nº da amostra:', String(num))}${lin('Município:', f.municipio)}${lin('Bairro:', f.bairro)}${lin('Estrato:', f.estrato)}
+      <div class="g2">${lin('Quart.:', f.quart)}${lin('Casa nº:', f.casa)}</div>${lin('Rua:', f.rua)}${lin('Tipo de imóvel:', f.tipo)}
+      <label>Depósito <input name="amDep" list="depsug" value="${esc(f.deposito)}" placeholder="garrafa, pneu, panela…"></label>
+      <label>Código do depósito <select name="amCod"><option value="">escolha</option>${DEP.map(k =>
+        `<option value="${k}" ${k === f.codigo ? 'selected' : ''}>${k} — ${LEGENDA[k]}</option>`).join('')}</select></label>
+      <div class="g2"><label>Nº de larva <input name="amLarvas" type="number" min="0" inputmode="numeric" value="${f.larvas}"></label>
+        <label>Nº pupa <input name="amPupas" type="number" min="0" inputmode="numeric" value="${f.pupas}"></label></div>
+      ${lin('Agente:', f.agente)}${lin('Data:', br(f.data))}
+      <label>Observações <input name="amObs" value="${esc(f.obs)}"></label>
+      <button type="button" class="prim" id="amSalvar">Salvar amostra</button>
+      <button type="button" id="amCancelar">${nova ? 'Cancelar' : 'Voltar'}</button>`;
+    $('#amFicha').hidden = false;
+    $('#amFicha').scrollTop = 0;
+  };
+  const fecharAmostra = () => { $('#amFicha').hidden = true; amAberta = null; amostras(); };
+  const salvarAmostra = () => {
+    const cod = el.amCod.value;
+    if (!cod) return toast('Escolha o código do depósito');
+    const { num, nova } = amAberta;
+    v.amostraInfo = { ...v.amostraInfo, [num]: { deposito: el.amDep.value.trim(), codigo: cod,
+      larvas: Math.max(0, parseInt(el.amLarvas.value) || 0), pupas: Math.max(0, parseInt(el.amPupas.value) || 0), obs: el.amObs.value.trim() } };
+    if (nova) v.amostras.push(num);
+    fecharAmostra();
+  };
 
   // Novo imóvel com endereço já registrado: vira nova visita nele. Mesmo endereço já visitado hoje: sequência ou complemento.
   const hojeAqui = () => Object.values(S.visitas).filter(x => x.imovelId === im.id && x.data === dia.data && !x.deOutro && x.id !== orig?.id)
@@ -269,8 +313,14 @@ export function telaFicha(ctx, modo, id) {
       scTxt();
     } else if (b.id === 'mesmo') {
       ir(`#visita/${hojeAqui()[0].id}`);
-    } else if (b.id === 'amMais') { v.amostras.push(proxAm()); amostras(); }
-    else if (b.id === 'amMenos') { v.amostras.pop(); amostras(); }
+    } else if (b.id === 'amMais') abrirAmostra(proxAm(), true);
+    else if (b.id === 'amMenos' && v.amostras.length && confirm(`Remover a amostra ${v.amostras.at(-1)}?`)) {
+      const num = v.amostras.pop();
+      if (v.amostraInfo) delete v.amostraInfo[num];
+      amostras();
+    } else if (b.dataset.am) abrirAmostra(Number(b.dataset.am), false);
+    else if (b.id === 'amSalvar') salvarAmostra();
+    else if (b.id === 'amCancelar') fecharAmostra();
     else if (b.id === 'leg') $('#legenda').hidden = !$('#legenda').hidden;
     else if (b.id === 'editcad') $('#cad').hidden = false;
     else if (b.id === 'trocarua') ir(`#q/${q.id}`);

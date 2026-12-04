@@ -1,6 +1,6 @@
 import { DEP, TIPOS, ATIVIDADES, hojeISO, mecanico, larvicida, tratado, inspecionado, proxDeVisitas, ordemQuart, folhas, totais, concluidosPorFolha, cicloDaData } from './logic.js';
 import { migrarV1, mesclarArquivo, unificarEnderecos } from './modelo.js';
-import { proximaAmostra, linhaDaVisita } from './registro.js';
+import { fichasAmostras, proximaAmostra, linhaDaVisita } from './registro.js';
 import { abrir, del, getAll, put, putMany, substituirTudo, V2 } from './db.js';
 import { telaMapa } from './mapa.js';
 import { telaQuarteirao, telaQuarteiroes, telaRua, endereco } from './quarteirao.js';
@@ -338,7 +338,20 @@ function telaFolha() {
       return `<section class="folha"><h2>Folha nº ${i + 1} de ${fs.length}</h2>${cab}${tabela(f, t)}
         ${verso(t, cpf[i], `Verso da folha ${i + 1} — Resumo do trabalho de campo`)}</section>`;
     }).join('')}
-    ${fs.length > 1 ? `<section class="folha"><h2>Total do dia inteiro (referência)</h2>${verso(totais(vs), concl, 'Dia inteiro')}</section>` : ''}`;
+    ${fs.length > 1 ? `<section class="folha"><h2>Total do dia inteiro (referência)</h2>${verso(totais(vs), concl, 'Dia inteiro')}</section>` : ''}
+    ${fichasDoDia()}`;
+}
+
+// Fichas de informação das amostras do dia, na ordem do papel, para passar a limpo.
+function fichasDoDia() {
+  const fs = fichasAmostras(visitasDoDia(diaSel), S);
+  if (!fs.length) return '';
+  const l = (rot, val) => `<p><span>${rot}</span> <b>${esc(val === '' || val == null ? '—' : String(val))}</b></p>`;
+  return `<section class="fichas"><h2>Fichas das amostras (${fs.length})</h2>${fs.map(f => `<div class="card ficham">
+    ${l('Nº da amostra:', f.numero)}${l('Município:', f.municipio)}${l('Bairro:', f.bairro)}${l('Estrato:', f.estrato)}
+    <div class="g2">${l('Quart.:', f.quart)}${l('Casa nº:', f.casa)}</div>${l('Rua:', f.rua)}${l('Tipo de imóvel:', f.tipo)}
+    ${l('Depósito:', f.deposito)}${l('Código do depósito:', f.codigo)}<div class="g2">${l('Nº de larva:', f.larvas)}${l('Nº pupa:', f.pupas)}</div>
+    ${l('Agente:', f.agente)}${l('Data:', br(f.data))}${f.obs ? l('Observações:', f.obs) : ''}</div>`).join('')}</section>`;
 }
 
 // ---------- início ----------

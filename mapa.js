@@ -198,7 +198,7 @@ function popupEndereco(im, q) {
   const r = resumoEndereco(Object.values(S.visitas).filter(v => v.imovelId === im.id));
   return `<div class="pop"><b class="popt">Q${esc(q?.num ?? '?')} · ${esc(endereco(im))}</b>
     <p>${esc(im.tipo)} — ${esc(TIPO_NOME[im.tipo] || '')}</p><ul>${notasTxt(r)}</ul>
-    <p>${iconesFlags(im, esc)} <span title="amostras coletadas">🧪 ${r.coletas} ${r.coletas === 1 ? 'coleta' : 'coletas'}</span></p></div>`;
+    <p>${iconesFlags(im, esc)} <span title="coletas e amostras">🧪 ${r.coletas} ${r.coletas === 1 ? 'coleta' : 'coletas'} · ${r.amostras} ${r.amostras === 1 ? 'amostra' : 'amostras'}</span></p></div>`;
 }
 
 // Quarteirão: número grande, imóveis por tipo, tempo estimado (depois da 1ª conclusão), médias e dificuldade.
