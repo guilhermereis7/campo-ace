@@ -1,0 +1,33 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { proximoSeqCompl, proximaAmostra, faixaAmostras, passoGramas, linhaDaVisita, validarImovel } from '../registro.js';
+
+test('seq/compl reconhece o mesmo endereço com caixa, acento e espaço diferentes', () => {
+  const ims = [{ rua: 'Rua Bento Gonçalves', numero: '120', seq: '', compl: '' }, { rua: 'Rua Bento Gonçalves', numero: '120', seq: '1', compl: '' }];
+  assert.deepEqual(proximoSeqCompl(ims, ' rua bento GONCALVES', '120'), { existe: true, seq: 2, compl: 1 });
+  assert.deepEqual(proximoSeqCompl(ims, 'Rua Bento Gonçalves', '122'), { existe: false, seq: 1, compl: 1 });
+});
+test('amostra segue o maior número já usado', () => {
+  assert.equal(proximaAmostra(41, [{ amostras: [41, 42] }, { amostras: [] }]), 43);
+  assert.equal(proximaAmostra(100, [{ amostras: [41] }]), 100);
+  assert.deepEqual(faixaAmostras([58, 59]), { ini: 58, fim: 59, tubitos: 2 });
+  assert.deepEqual(faixaAmostras([58]), { ini: 58, fim: 58, tubitos: 1 });
+  assert.deepEqual(faixaAmostras([]), { ini: '', fim: '', tubitos: 0 });
+});
+test('gramas de 0,5 em 0,5', () => {
+  assert.equal(passoGramas(1, 1), 1.5);
+  assert.equal(passoGramas(0, -1), 0);
+});
+test('linha da folha a partir da visita', () => {
+  const im = { rua: 'Rua X', numero: '10', seq: '', compl: '', tipo: 'R' };
+  const l = linhaDaVisita({ situacao: 'I', hora: 'M', dep: { B: 3 }, amostras: [58, 59], elim: 1, tratado: true, mec: false, mecQtde: 4, larv: true, larvQtde: 2, larvGramas: 1.5 }, im, { num: '12' });
+  assert.deepEqual([l.quarteirao, l.logradouro, l.pend, l.insp, l.amIni, l.amFim, l.tubitos, l.mecQtde, l.larvQtde, l.larvGramas], ['12', 'Rua X', '', true, 58, 59, 2, 0, 2, 1.5]);
+  const f = linhaDaVisita({ situacao: 'F', hora: 'T', dep: { B: 3 }, amostras: [] }, { ...im, tipo: 'C' }, { num: '12' });
+  assert.deepEqual([f.pend, f.insp, f.tipo, f.dep], ['F', false, 'C', {}]);
+});
+test('fechado/recusado não grava imóvel sem rua ou nº', () => {
+  assert.equal(validarImovel({ rua: '', numero: '1', tipo: 'R' }), 'Escolha a rua');
+  assert.equal(validarImovel({ rua: 'Rua X', numero: ' ', tipo: 'R' }), 'Informe o nº (ou S/N)');
+  assert.equal(validarImovel({ rua: 'Rua X', numero: 'S/N', tipo: '' }), 'Escolha o tipo do imóvel');
+  assert.equal(validarImovel({ rua: 'Rua X', numero: 'S/N', tipo: 'TB' }), null);
+});
