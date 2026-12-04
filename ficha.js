@@ -14,6 +14,12 @@ const LEGENDA = {
 };
 // Marcadores do endereço (viram ícones com legenda na etapa de design).
 export const FLAGS = { cachorro: 'Cachorro', ingreme: 'Terreno acidentado / íngreme', focos: 'Imóvel propenso a focos', outro: 'Outro' };
+// Ícone de cada marcador; a legenda aparece ao parar o dedo/mouse em cima (title).
+export const FLAG_ICONE = { cachorro: '🐕', ingreme: '⛰️', focos: '🦟', outro: '❗' };
+export const iconesFlags = (im, esc) => (im.flags || []).filter(f => FLAGS[f]).map(f =>
+  `<span class="flag" title="${esc(f === 'outro' && im.flagOutro ? 'Outro: ' + im.flagOutro : FLAGS[f])}">${FLAG_ICONE[f]}</span>`).join(' ');
+// Média de nota com a legenda da nota mais próxima: "3,5 (normal)".
+export const notaTxt = (c, x) => (x == null ? '—' : `${x.toFixed(1).replace('.', ',')} (${NOTAS[c][Math.round(x) - 1]})`);
 export const NOTAS = {
   limpeza: ['muito ruim', 'ruim', 'normal', 'bom', 'excelente'],
   seguranca: ['muito perigoso', 'perigoso', 'atenção', 'normal', 'tranquilo'],

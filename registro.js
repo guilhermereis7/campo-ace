@@ -126,3 +126,26 @@ export function ruasDoContorno(contorno, ruasGeo, tol = 15, min = 25) {
   }
   return Object.keys(comp).filter(n => comp[n] >= min).sort((a, b) => a.localeCompare(b, 'pt-BR'));
 }
+
+// Resumo do quarteirão: imóveis por tipo, média das notas dos endereços e tempo para concluir. O tempo só existe
+// depois de um ciclo concluído: em cada dia de trabalho, do primeiro ao último registro + um intervalo médio
+// (o tempo da primeira casa); média dos ciclos concluídos. Visitas de colegas (deOutro) não entram no tempo.
+export function resumoQuarteirao(imoveis, visitas, cicloDe, concluidos) {
+  const ids = new Set(imoveis.map(i => i.id)), vs = visitas.filter(v => ids.has(v.imovelId));
+  const porTipo = {};
+  for (const im of imoveis) porTipo[im.tipo] = (porTipo[im.tipo] || 0) + 1;
+  const media = c => {
+    const xs = imoveis.map(im => resumoEndereco(vs.filter(v => v.imovelId === im.id))[c]).filter(x => x != null);
+    return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
+  };
+  const tempos = concluidos.map(ciclo => {
+    const dias = {};
+    for (const v of vs) if (!v.deOutro && cicloDe(v.data) === ciclo) (dias[v.data] ??= []).push(n(v.criado));
+    return Object.values(dias).reduce((s, ts) => {
+      const span = Math.max(...ts) - Math.min(...ts);
+      return s + (ts.length > 1 ? span + span / (ts.length - 1) : 0);
+    }, 0) / 60000;
+  }).filter(m => m > 0);
+  return { total: imoveis.length, porTipo, limpeza: media('limpeza'), seguranca: media('seguranca'), moradores: media('moradores'),
+    minutos: tempos.length ? Math.round(tempos.reduce((a, b) => a + b, 0) / tempos.length) : null };
+}

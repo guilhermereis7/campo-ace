@@ -2,9 +2,7 @@
 import { TIPOS } from './logic.js';
 import { resumoEndereco } from './registro.js';
 import { endereco, linkGoogle } from './quarteirao.js';
-import { FLAGS, NOTAS, SIT_NOME, TIPO_NOME } from './ficha.js';
-
-const um = x => x.toFixed(1).replace('.', ',');
+import { FLAGS, SIT_NOME, TIPO_NOME, notaTxt } from './ficha.js';
 
 export function telaEndereco(ctx, id) {
   const { S, view, ir, esc, br, salvar, toast } = ctx;
@@ -14,7 +12,7 @@ export function telaEndereco(ctx, id) {
   const vs = Object.values(S.visitas).filter(v => v.imovelId === id)
     .sort((a, b) => b.data.localeCompare(a.data) || (b.criado || 0) - (a.criado || 0));
   const r = resumoEndereco(vs);
-  const nota = c => r[c] == null ? '—' : `${um(r[c])} (${NOTAS[c][Math.round(r[c]) - 1]})`;
+  const nota = c => notaTxt(c, r[c]);
   const flags = (im.flags || []).map(f => f === 'outro' && im.flagOutro ? `Outro: ${im.flagOutro}` : FLAGS[f]).filter(Boolean);
   view.innerHTML = `<h2>${esc(endereco(im))}</h2>
     <p class="nota">Quarteirão ${esc(q.num)} · <a href="#rua/${esc(q.id)}/${encodeURIComponent(im.rua)}">voltar à rua</a> ·

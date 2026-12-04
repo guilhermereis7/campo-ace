@@ -1,7 +1,8 @@
 // Mapa do bairro: satélite (só com sinal) ou ruas (com cache offline), contornos dos quarteirões e imóveis.
 import { ordemQuart } from './logic.js';
 import { COR_SIT, cicloAtual, corImovel, endereco, indice, linkGoogle } from './quarteirao.js';
-import { ruasDoContorno, estimarPosicao, naBorda, posicoesNoTrecho } from './registro.js';
+import { ruasDoContorno, estimarPosicao, naBorda, posicoesNoTrecho, resumoEndereco, resumoQuarteirao } from './registro.js';
+import { TIPO_NOME, iconesFlags, notaTxt } from './ficha.js';
 import { normalizar, unirRuas } from './modelo.js';
 
 const SAT = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
@@ -146,18 +147,43 @@ function estimativas(S) {
   return saida;
 }
 
+const notasTxt = r => ['limpeza', 'seguranca', 'moradores'].map(c =>
+  `<li>${{ limpeza: 'Limpeza', seguranca: 'Segurança', moradores: 'Moradores' }[c]}: ${notaTxt(c, r[c])}</li>`).join('');
+
+// Endereço: Q + rua e nº; tipo, médias das notas, marcadores e coletas de todas as visitas.
+function popupEndereco(im, q) {
+  const { S, esc } = ctxAtual;
+  const r = resumoEndereco(Object.values(S.visitas).filter(v => v.imovelId === im.id));
+  return `<div class="pop"><b class="popt">Q${esc(q?.num ?? '?')} · ${esc(endereco(im))}</b>
+    <p>${esc(im.tipo)} — ${esc(TIPO_NOME[im.tipo] || '')}</p><ul>${notasTxt(r)}</ul>
+    <p>${iconesFlags(im, esc)} <span title="amostras coletadas">🧪 ${r.coletas} ${r.coletas === 1 ? 'coleta' : 'coletas'}</span></p></div>`;
+}
+
+// Quarteirão: número grande, imóveis por tipo, tempo estimado (depois da 1ª conclusão), médias e dificuldade.
+function popupQuarteirao(q, ims) {
+  const { S, esc } = ctxAtual;
+  const concluidos = Object.values(S.situacoes).filter(s => s.quarteiraoId === q.id && s.concluidoEm).map(s => s.ciclo);
+  const r = resumoQuarteirao(ims, Object.values(S.visitas), d => S.dias[d]?.ciclo, concluidos);
+  const tempo = r.minutos == null ? '<i>disponível depois da primeira conclusão</i>'
+    : r.minutos >= 60 ? `${Math.floor(r.minutos / 60)} h ${r.minutos % 60} min` : `${r.minutos} min`;
+  return `<div class="pop"><div class="qgrande">Q${esc(q.num)}</div>
+    <p><b>${r.total} ${r.total === 1 ? 'imóvel' : 'imóveis'}</b>${q.imoveisCroqui ? ` · croqui: ${esc(q.imoveisCroqui)}` : ''}</p>
+    <ul>${Object.entries(r.porTipo).sort((a, b) => b[1] - a[1]).map(([t, k]) => `<li>${esc(TIPO_NOME[t] || t)}: ${k}</li>`).join('')}</ul>
+    <p>Tempo estimado: ${tempo}</p><ul>${notasTxt(r)}</ul>
+    <p>Dificuldade: ${esc(q.dificuldade || 'não informada')}</p></div>`;
+}
+
 function desenhar(enquadrar) {
-  const { S, esc, br } = ctxAtual;
+  const { S, esc } = ctxAtual;
   const ciclo = cicloAtual(S);
   const ix = indice(S);
   contornos.clearLayers();
   pontos.clearLayers();
   for (const q of Object.values(S.quarteiroes)) {
     if (!q.contorno || q.id === edicao?.qid) continue;
-    const n = ix.imoveis(q.id).length;
     L.polygon(q.contorno, { color: COR_SIT[ix.situacao(q.id, ciclo)], weight: 3, fillOpacity: 0.1 })
       .bindTooltip(esc(q.num), { permanent: true, direction: 'center', className: 'qnum' })
-      .bindPopup(`<b>Q${esc(q.num)}</b> · Croqui: ${q.imoveisCroqui ?? '?'} imóveis · Cadastrados: ${n}<br>
+      .bindPopup(() => popupQuarteirao(q, ix.imoveis(q.id)) + `
         <a class="btn prim" href="#q/${esc(q.id)}">Trabalhar neste quarteirão</a>
         <button class="link" data-edit="${esc(q.id)}">Ajustar contorno</button>`)
       .addTo(contornos);
@@ -170,7 +196,7 @@ function desenhar(enquadrar) {
     const v = ix.ultima(im.id);
     const q = S.quarteiroes[im.quarteiraoId];
     L.circleMarker([lat, lng], { radius: 8, color: '#000', weight: 2, dashArray: estimado ? '3 3' : null, fillColor: corImovel(im, v), fillOpacity: 0.95 })
-      .bindPopup(() => `<b>${esc(endereco(im))}</b><br>Q${esc(q?.num ?? '?')} · ${esc(im.tipo)}${v ? ` · última visita ${br(v.data)}` : ''}${estimado ? '<br><i>Posição estimada pelo nº — toque em Reposicionar para acertar</i>' : ''}<br>
+      .bindPopup(() => popupEndereco(im, q) + `${estimado ? '<p><i>Posição estimada pelo nº — toque em Reposicionar para acertar</i></p>' : ''}
         <a href="#end/${esc(im.id)}">Ver</a> · <button class="link" data-pos="${esc(im.id)}">Reposicionar</button> ·
         <a href="${esc(linkGoogle(im.rua, im.numero, S.bairros?.[im.bairroId] || S.bairro))}" target="_blank" rel="noopener">Ver no Google Maps</a>`)
       .addTo(pontos);

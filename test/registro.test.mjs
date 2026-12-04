@@ -99,3 +99,22 @@ test('folha usa seq e compl da visita', () => {
   const l = linhaDaVisita({ situacao: 'F', hora: 'M', seq: '2', compl: '' }, { rua: 'Rua X', numero: '5', tipo: 'R' }, { num: '1' });
   assert.equal(l.seq, '2'); assert.equal(l.compl, '');
 });
+
+test('resumo do quarteirão: imóveis por tipo, médias dos endereços e tempo do ciclo concluído', async () => {
+  const { resumoQuarteirao } = await import('../registro.js');
+  const ims = [{ id: 'a', tipo: 'R' }, { id: 'b', tipo: 'R' }, { id: 'c', tipo: 'TB' }];
+  const min = m => m * 60000;
+  const vs = [ // ciclo 1 concluído: dia 1 das 0 às 30 min (3 visitas), dia 2 só 1 visita
+    { imovelId: 'a', data: 'd1', criado: min(0), limpeza: 4, seguranca: 2 }, { imovelId: 'b', data: 'd1', criado: min(15), limpeza: 2 },
+    { imovelId: 'c', data: 'd1', criado: min(30) }, { imovelId: 'a', data: 'd2', criado: min(500), limpeza: 4 },
+    { imovelId: 'b', data: 'd3', criado: min(900), moradores: 5 }, // ciclo 2, não concluído
+    { imovelId: 'a', data: 'd1', criado: min(10), deOutro: true }];
+  const ciclo = { d1: '1/2026', d2: '1/2026', d3: '2/2026' };
+  const r = resumoQuarteirao(ims, vs, d => ciclo[d], ['1/2026']);
+  assert.deepEqual(r.porTipo, { R: 2, TB: 1 });
+  assert.equal(r.total, 3);
+  assert.equal(r.limpeza, 3); // média dos endereços: a = 4, b = 2
+  assert.equal(r.seguranca, 2); assert.equal(r.moradores, 5);
+  assert.equal(r.minutos, 45); // dia 1: 30 min + 1 intervalo médio (15); dia 2: 1 visita, sem tempo medido
+  assert.equal(resumoQuarteirao(ims, vs, d => ciclo[d], []).minutos, null);
+});

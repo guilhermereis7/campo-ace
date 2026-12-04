@@ -133,3 +133,8 @@ textarea { display: block; width: 100%; font: inherit; padding: 10px; border: 2p
 .seg.notas button small { font-size: 11px; font-weight: 500; margin-top: 2px; }
 .reposicionando { cursor: crosshair; }
 .reposicionando .leaflet-interactive { pointer-events: none !important; }
+.pop p { margin: 4px 0; }
+.pop ul { margin: 2px 0 6px; padding-left: 18px; }
+.pop .popt { font-size: 16px; }
+.pop .qgrande { font-size: 34px; font-weight: 800; line-height: 1.1; }
+.flag { cursor: help; font-size: 18px; }
