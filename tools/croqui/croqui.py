@@ -140,6 +140,84 @@ def ruas_do_quarteirao(poligono, ruas, proj, tol=15, min_m=25):
     return sorted(n for n, c in comp.items() if c >= min_m)
 
 
+def alinhar(contornos, ruas, proj, d_viz=4, d_cruz=10, d_rua=6):
+    """Alinha contornos desenhados à mão ao traçado das ruas: {num: [(lat, lng)...]} → mesmo formato.
+    1) cantos de quarteirões vizinhos a menos de d_viz metros viram um ponto só (divisa igual);
+    2) canto a até d_cruz m de um cruzamento vai para o cruzamento; senão, a até d_rua m de uma rua, vai para
+       a linha do meio da rua; longe de tudo fica onde está; 3) lado entre dois cantos da mesma rua segue a curva dela."""
+    import math
+    from itertools import combinations
+    from shapely.geometry import Point
+    from shapely.ops import linemerge, substring, unary_union
+    por_nome = {}
+    for r in ruas:
+        por_nome.setdefault(r["nome"], []).append(_linha(r, proj))
+    def juntar(ls):
+        u = unary_union(ls)
+        return linemerge(u) if u.geom_type == "MultiLineString" else u
+    linhas = {n: juntar(ls) for n, ls in por_nome.items()}
+    cruz = []  # (ponto, {nomes})
+    for a, b in combinations(linhas, 2):
+        if linhas[a].distance(linhas[b]) > 0.01:
+            continue
+        g = linhas[a].intersection(linhas[b])
+        for pt in getattr(g, "geoms", [g]):
+            if pt.geom_type == "Point":
+                cruz.append((pt, {a, b}))
+    # 1) agrupa cantos próximos de quarteirões diferentes
+    pts = [(k, i, proj.m(*v)) for k, vs in contornos.items() for i, v in enumerate(vs)]
+    pai = list(range(len(pts)))
+    def raiz(i):
+        while pai[i] != i:
+            pai[i] = pai[pai[i]]; i = pai[i]
+        return i
+    for i, j in combinations(range(len(pts)), 2):
+        if pts[i][0] != pts[j][0] and math.dist(pts[i][2], pts[j][2]) < d_viz:
+            pai[raiz(i)] = raiz(j)
+    grupos = {}
+    for i, (_, _, xy) in enumerate(pts):
+        grupos.setdefault(raiz(i), []).append(xy)
+    media = {g: (sum(x for x, _ in v) / len(v), sum(y for _, y in v) / len(v)) for g, v in grupos.items()}
+    # 2) encaixa cada grupo no cruzamento ou na rua mais próxima
+    encaixe = {}
+    for g, (x, y) in media.items():
+        p = Point(x, y)
+        c = min(cruz, key=lambda t: t[0].distance(p), default=None)
+        if c and c[0].distance(p) <= d_cruz:
+            encaixe[g] = ((c[0].x, c[0].y), c[1])
+            continue
+        n = min(linhas, key=lambda n: linhas[n].distance(p))
+        if linhas[n].distance(p) <= d_rua:
+            q = linhas[n].interpolate(linhas[n].project(p)) if linhas[n].geom_type == "LineString" else                 min((l.interpolate(l.project(p)) for l in linhas[n].geoms), key=lambda q: q.distance(p))
+            encaixe[g] = ((q.x, q.y), {n})
+        else:
+            encaixe[g] = ((x, y), set())
+    # 3) monta os contornos; lado na mesma rua segue o traçado dela
+    def trecho(nome, a, b):
+        for parte in getattr(linhas[nome], "geoms", [linhas[nome]]):
+            if parte.distance(Point(a)) < 0.5 and parte.distance(Point(b)) < 0.5:
+                da, db = parte.project(Point(a)), parte.project(Point(b))
+                seg = substring(parte, min(da, db), max(da, db))
+                if seg.length <= 1.6 * math.dist(a, b) + 5:
+                    meio = list(seg.coords)[1:-1]
+                    return meio if da <= db else meio[::-1]
+        return []
+    saida, k0 = {}, 0
+    for k, vs in contornos.items():
+        cs = [encaixe[raiz(k0 + i)] for i in range(len(vs))]
+        k0 += len(vs)
+        out = []
+        for i, (xy, nomes) in enumerate(cs):
+            out.append(xy)
+            prox_xy, prox_nomes = cs[(i + 1) % len(cs)]
+            for nome in nomes & prox_nomes:
+                out += trecho(nome, xy, prox_xy)
+                break
+        limpo = [p for i, p in enumerate(out) if math.dist(p, out[i - 1]) > 0.5] or out[:1]
+        saida[k] = [proj.ll(x, y) for x, y in limpo]
+    return saida
+
+
 def _contorno_latlng(pol, proj):
     if pol.geom_type != "Polygon":
         pol = max(pol.geoms, key=lambda g: g.area)  # shortcut: multipolígono vira a maior parte; ajuste no app (Plano 2)
@@ -166,10 +244,14 @@ def gerar(config_path):
     rotulos = ler_rotulos(os.path.join(raiz, cfg["pdf"]))  # o PDF fica fora do git (.gitignore)
     rot_m = [{**r, **dict(zip("xy", proj.m(*aplicar_afim(A, r["x"], r["y"]))))} for r in rotulos]
     contornos = atribuir(faces(ruas, proj), rot_m, cfg.get("dist_max", 250))
+    manuais = {}  # contornos demarcados no app e alinhados às ruas (alinhar_manuais) valem mais que os calculados
+    if cfg.get("manuais") and os.path.exists(os.path.join(raiz, cfg["manuais"])):
+        with open(os.path.join(raiz, cfg["manuais"]), encoding="utf-8") as f:
+            manuais = json.load(f)
     qs = []
     for r in rotulos:
         pol = contornos.get(r["num"])
-        cont = _contorno_latlng(pol, proj) if pol is not None else None
+        cont = manuais.get(r["num"]) or (_contorno_latlng(pol, proj) if pol is not None else None)
         # ruas calculadas sobre o mesmo contorno que vai para o app
         qs.append({"id": f"{bid}-q{r['num']}", "bairroId": bid, "num": r["num"], "imoveisCroqui": r["imoveis"], "contorno": cont,
                    "ruas": ruas_do_quarteirao(Polygon([proj.m(*v) for v in cont]), ruas, proj) if cont else []})
@@ -212,3 +294,29 @@ m.fitBounds(g.getBounds());
 if __name__ == "__main__":
     import sys
     gerar(sys.argv[1])
+
+
+def alinhar_manuais(config_path, quarteiroes_json):
+    """Recebe os quarteirões exportados do app (lista com num e contorno), alinha todos às ruas e grava em cfg["manuais"].
+    Depois rode gerar() para refazer o arquivo do bairro."""
+    import json, os
+    raiz = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(config_path))))
+    with open(config_path, encoding="utf-8") as f:
+        cfg = json.load(f)
+    with open(quarteiroes_json, encoding="utf-8") as f:
+        qs = {q["num"]: [tuple(p) for p in q["contorno"]] for q in json.load(f) if q.get("contorno")}
+    s, w, n, e = cfg["bbox"]
+    proj = Projecao((s + n) / 2, (w + e) / 2)
+    ruas = baixar_ruas(cfg["bbox"], os.path.join(raiz, cfg["cache"]))
+    novos = alinhar(qs, ruas, proj)
+    from shapely.geometry import Polygon
+    saida = {}
+    for num, pts in novos.items():
+        pol = Polygon([proj.m(*p) for p in pts])
+        if len(pts) < 3 or not pol.is_valid:  # alinhar cruzou o próprio contorno: fica o desenho original
+            print("mantido sem alinhar (contorno ficaria inválido):", num)
+            pts = qs[num]
+        saida[num] = [[round(a, 6), round(o, 6)] for a, o in pts]
+    with open(os.path.join(raiz, cfg["manuais"]), "w", encoding="utf-8") as f:
+        json.dump(saida, f, ensure_ascii=False, separators=(",", ":"))
+    return qs, saida

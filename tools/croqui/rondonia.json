@@ -3,6 +3,7 @@
   "saida": "bairros/rondonia-00034.json",
   "cache": "tools/croqui/cache/osm-rondonia.json",
   "bairro": {"nome": "Rondônia", "codigo": "00034", "estrato": "6", "municipio": "Novo Hamburgo", "codMun": "13409"},
+  "manuais": "tools/croqui/contornos-rondonia.json",
   "dist_max": 30,
   "bbox": [-29.7215, -51.1336, -29.6915, -51.1062],
   "controle": [

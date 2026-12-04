@@ -66,3 +66,24 @@ def test_rua_de_esquina_nao_entra_no_quarteirao():
             lado("Continua", (100, 100), (100, 180))]  # continua reto além da esquina: só encosta na ponta
     pol = Polygon([(0, 0), (100, 0), (100, 100), (0, 100)])
     assert ruas_do_quarteirao(pol, ruas, proj) == ["Leste", "Norte", "Oeste", "Sul"]
+
+
+def test_alinhar_encaixa_cantos_nas_ruas_e_divisas():
+    from croqui import alinhar
+    proj = Projecao(0, 0)
+    ll = lambda x, y: proj.ll(x, y)
+    rua = lambda nome, *pts: {"nome": nome, "coords": [ll(*p) for p in pts]}
+    ruas = [rua("H0", (-50, 0), (250, 0)), rua("H1", (-50, 100), (250, 100)),
+            rua("V0", (0, -50), (0, 150)), rua("V2", (200, -50), (200, 150))]
+    # A: cantos a 5–7 m dos cruzamentos; lado direito é uma divisa interna (sem rua) em x≈100
+    a = [ll(5, 4), ll(101, -3), ll(99, 103), ll(-4, 96)]
+    # B: vizinho; a divisa em x=102 (2 m do A) deve virar o mesmo ponto
+    b = [ll(102, -2), ll(196, 5), ll(204, 97), ll(102, 101)]
+    longe = [ll(400, 400), ll(430, 400), ll(430, 430)]
+    r = alinhar({"A": a, "B": b, "L": longe}, ruas, proj)
+    m = {k: [tuple(round(c) for c in proj.m(*p)) for p in v] for k, v in r.items()}
+    assert m["A"][0] == (0, 0) and m["A"][3] == (0, 100)          # cantos no cruzamento
+    assert m["B"][1] == (200, 0) and m["B"][2] == (200, 100)
+    assert m["A"][1] == m["B"][0] and m["A"][1][1] == 0            # divisa igual e em cima da rua H0
+    assert m["A"][2] == m["B"][3] and m["A"][2][1] == 100
+    assert m["L"] == [(400, 400), (430, 400), (430, 430)]          # longe de rua: fica onde está
