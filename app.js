@@ -1,4 +1,4 @@
-import { DEP, TIPOS, ATIVIDADES, hojeISO, mecanico, larvicida, tratado, inspecionado, proxDeVisitas, ordemQuart, folhas, totais, concluidosPorFolha } from './logic.js';
+import { DEP, TIPOS, ATIVIDADES, hojeISO, mecanico, larvicida, tratado, inspecionado, proxDeVisitas, ordemQuart, folhas, totais, concluidosPorFolha, cicloDaData } from './logic.js';
 import { migrarV1, mesclarArquivo } from './modelo.js';
 import { proximaAmostra, linhaDaVisita } from './registro.js';
 import { abrir, getAll, put, putMany, substituirTudo, V2 } from './db.js';
@@ -259,7 +259,7 @@ const backupAtrasado = () => Object.keys(S.visitas).length
 async function telaHoje() {
   const d = S.dias[diaSel];
   const ult = Object.values(S.dias).sort((a, b) => b.data.localeCompare(a.data))[0];
-  const b = d || { ciclo: ult?.ciclo || '', atividade: ATIVIDADES.includes(ult?.atividade) ? ult.atividade : ATIVIDADES[0] };
+  const b = d || { ciclo: cicloDaData(diaSel), atividade: ATIVIDADES.includes(ult?.atividade) ? ult.atividade : ATIVIDADES[0] };
   const vs = visitasDoDia(diaSel);
   const qsHoje = [...new Set(vs.map(v => S.imoveis[v.imovelId]?.quarteiraoId).filter(Boolean))]
     .map(id => S.quarteiroes[id]).filter(Boolean).sort((x, y) => ordemQuart(x.num, y.num));

@@ -8,6 +8,8 @@ const n = x => Number(x) || 0;
 export const hojeISO = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
+// 6 ciclos por ano, um a cada 2 meses: jan–fev = 1 … nov–dez = 6 ('AAAA-MM-DD' → '6/2026')
+export const cicloDaData = iso => `${Math.ceil(Number(iso.slice(5, 7)) / 2)}/${iso.slice(0, 4)}`;
 export const turno = (d = new Date()) => (d.getHours() < 12 ? 'M' : 'T');
 
 export const mecanico = v => !v.pend && n(v.mecQtde) > 0;

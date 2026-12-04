@@ -50,3 +50,11 @@ test('verso conta todos os imóveis por tipo, inclusive fechados e recusas', () 
   assert.deepEqual([t.tipos.R, t.tipos.TB, t.imoveis], [2, 1, 3]);
   assert.deepEqual([t.fechado, t.recusa, t.insp], [1, 1, 1]);
 });
+
+test('ciclo vem da data: 6 ciclos de 2 meses por ano', async () => {
+  const { cicloDaData } = await import('../logic.js');
+  assert.equal(cicloDaData('2026-01-15'), '1/2026');
+  assert.equal(cicloDaData('2026-02-28'), '1/2026');
+  assert.equal(cicloDaData('2026-03-01'), '2/2026');
+  assert.equal(cicloDaData('2026-12-04'), '6/2026');
+});

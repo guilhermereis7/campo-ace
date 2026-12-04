@@ -1,5 +1,5 @@
 // Lista do quarteirão (imóveis), aba Quarteirões e cálculos usados também pelo mapa.
-import { hojeISO, ordemQuart, parseQuarteiroes } from './logic.js';
+import { hojeISO, ordemQuart, parseQuarteiroes, cicloDaData } from './logic.js';
 import { normalizar, quarteiraoId } from './modelo.js';
 import { del } from './db.js';
 
@@ -8,8 +8,7 @@ export const COR_SIT = { nao: '#ffd400', andamento: '#ff8c00', concluido: '#19a3
 const SIT_TXT = { I: 'Inspecionado', F: 'Fechado', R: 'Recusado' };
 
 // Ciclo do dia de hoje; sem dia aberto, o do último dia trabalhado.
-export const cicloAtual = S => S.dias[hojeISO()]?.ciclo
-  || Object.values(S.dias).sort((a, b) => b.data.localeCompare(a.data))[0]?.ciclo || '';
+export const cicloAtual = S => S.dias[hojeISO()]?.ciclo || cicloDaData(hojeISO());
 
 export const endereco = im => `${im.rua}, ${im.numero}${im.seq ? ' seq ' + im.seq : ''}${im.compl ? ' compl ' + im.compl : ''}`;
 
