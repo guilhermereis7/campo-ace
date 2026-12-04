@@ -180,7 +180,7 @@ async function telaDados() {
     <form id="cfg" class="card">
       ${campo('agente', 'Seu nome (agente)', 'autocomplete="name"')}
       <div class="g3">${campo('categoria', 'Categoria')}${campo('zona', 'Zona')}${campo('tipoLoc', 'Tipo')}</div>
-      <div class="g2">${campo('linhasFolha', 'Linhas por folha', 'type="number" min="1"')}${campo('proxAmostra', 'Próximo nº de amostra', 'type="number" min="1"')}</div>
+      <div class="g2">${campo('linhasFolha', 'Linhas por folha', 'type="number" min="1"')}${campo('proxAmostra', 'Próximo nº de coleta', 'type="number" min="1"')}</div>
       <button class="prim">Salvar configurações</button>
     </form>`;
   view.querySelectorAll('[data-bairro]').forEach(b => b.addEventListener('click', () => carregarBairro(b.dataset.bairro)));
@@ -342,13 +342,13 @@ function telaFolha() {
     ${fichasDoDia()}`;
 }
 
-// Fichas de informação das amostras do dia, na ordem do papel, para passar a limpo.
+// Fichas de informação das coletas do dia, na ordem do papel, para passar a limpo.
 function fichasDoDia() {
   const fs = fichasAmostras(visitasDoDia(diaSel), S);
   if (!fs.length) return '';
   const l = (rot, val) => `<p><span>${rot}</span> <b>${esc(val === '' || val == null ? '—' : String(val))}</b></p>`;
-  return `<section class="fichas"><h2>Fichas das amostras (${fs.length})</h2>${fs.map(f => `<div class="card ficham">
-    ${l('Nº da amostra:', f.numero)}${l('Município:', f.municipio)}${l('Bairro:', f.bairro)}${l('Estrato:', f.estrato)}
+  return `<section class="fichas"><h2>Fichas das coletas (${fs.length})</h2>${fs.map(f => `<div class="card ficham">
+    ${l('Nº da coleta:', f.numero)}${l('Município:', f.municipio)}${l('Bairro:', f.bairro)}${l('Estrato:', f.estrato)}
     <div class="g2">${l('Quart.:', f.quart)}${l('Casa nº:', f.casa)}</div>${l('Rua:', f.rua)}${l('Tipo de imóvel:', f.tipo)}
     ${l('Depósito:', f.deposito)}${l('Código do depósito:', f.codigo)}<div class="g2">${l('Nº de larva:', f.larvas)}${l('Nº pupa:', f.pupas)}</div>
     ${l('Agente:', f.agente)}${l('Data:', br(f.data))}${f.obs ? l('Observações:', f.obs) : ''}</div>`).join('')}</section>`;

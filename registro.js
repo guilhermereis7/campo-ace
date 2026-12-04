@@ -9,11 +9,10 @@ export function proximoDoDia(visitasHoje) {
   return { existe: true, seq: Math.max(...visitasHoje.map(v => n(v.seq))) + 1, compl: Math.max(...visitasHoje.map(v => n(v.compl))) + 1 };
 }
 
-// Números do registro do endereço: visitas contadas por dia, coletas (visitas com amostra), amostras, médias e unidades.
+// Números do registro do endereço: visitas contadas por dia, coletas (cada tubito), médias das notas e unidades.
 export function resumoEndereco(visitas) {
   const media = c => { const xs = visitas.map(v => v[c]).filter(x => x != null); return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null; };
-  return { visitas: new Set(visitas.map(v => v.data)).size, coletas: visitas.filter(v => v.amostras?.length).length,
-    amostras: visitas.reduce((s, v) => s + (v.amostras?.length || 0), 0),
+  return { visitas: new Set(visitas.map(v => v.data)).size, coletas: visitas.reduce((s, v) => s + (v.amostras?.length || 0), 0),
     limpeza: media('limpeza'), seguranca: media('seguranca'), moradores: media('moradores'),
     complementos: Math.max(0, ...visitas.map(v => n(v.compl))), casas: Math.max(0, ...visitas.map(v => n(v.seq))) };
 }

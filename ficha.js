@@ -108,10 +108,10 @@ export function telaFicha(ctx, modo, id) {
       <ul class="leg" id="legenda" hidden>${DEP.map(k => `<li><b>${k}</b> ${LEGENDA[k]}</li>`).join('')}</ul>
       <div class="cnts">${DEP.map(k => cnt('dep.' + k, k, v.dep?.[k])).join('')}</div>
       <p class="rot">Coletas</p>
-      <div class="cnt"><span>Amostras</span>
-        <button type="button" id="amMenos" aria-label="remover a última amostra">−</button>
+      <div class="cnt"><span>Quantidade</span>
+        <button type="button" id="amMenos" aria-label="remover a última coleta">−</button>
         <output id="amQt">0</output>
-        <button type="button" id="amMais" aria-label="acrescentar amostra">+</button></div>
+        <button type="button" id="amMais" aria-label="acrescentar coleta">+</button></div>
       <p class="nota" id="amInfo"></p>
       <ul class="amlista" id="amLista"></ul>
       <p class="rot">Depósitos eliminados</p>
@@ -155,14 +155,14 @@ export function telaFicha(ctx, modo, id) {
     $('#amLista').innerHTML = v.amostras.map(num => {
       const a = v.amostraInfo?.[num];
       const txt = a?.codigo ? [a.codigo, a.deposito, `${a.larvas} larva(s)`, `${a.pupas} pupa(s)`].filter(Boolean).join(' · ') : 'falta preencher a ficha';
-      return `<li><button type="button" data-am="${num}">Amostra ${num} · ${esc(txt)}</button></li>`;
+      return `<li><button type="button" data-am="${num}">Coleta ${num} · ${esc(txt)}</button></li>`;
     }).join('');
   };
   scTxt();
   amostras();
   if (modo === 'novo' && im.rua) el.numero.focus();
 
-  // Ficha de informação da amostra, na ordem do papel: o agente preenche depósito, código, larvas, pupas e observações.
+  // Ficha de informação da coleta, na ordem do papel: o agente preenche depósito, código, larvas, pupas e observações.
   let amAberta = null; // { num, nova }
   const abrirAmostra = (num, nova) => {
     amAberta = { num, nova };
@@ -170,8 +170,8 @@ export function telaFicha(ctx, modo, id) {
       { imoveis: { _: { ...im, rua: el.rua.value.trim() || im.rua, numero: el.numero.value.trim() || im.numero, tipo: el.tipo.value } },
         quarteiroes: S.quarteiroes, bairros: S.bairros })[0];
     const lin = (rot, val) => `<p><span>${rot}</span> <b>${esc(val || '—')}</b></p>`;
-    $('#amFicha').innerHTML = `<h3>Ficha da amostra</h3>
-      ${lin('Nº da amostra:', String(num))}${lin('Município:', f.municipio)}${lin('Bairro:', f.bairro)}${lin('Estrato:', f.estrato)}
+    $('#amFicha').innerHTML = `<h3>Ficha da coleta</h3>
+      ${lin('Nº da coleta:', String(num))}${lin('Município:', f.municipio)}${lin('Bairro:', f.bairro)}${lin('Estrato:', f.estrato)}
       <div class="g2">${lin('Quart.:', f.quart)}${lin('Casa nº:', f.casa)}</div>${lin('Rua:', f.rua)}${lin('Tipo de imóvel:', f.tipo)}
       <label>Depósito <input name="amDep" list="depsug" value="${esc(f.deposito)}" placeholder="garrafa, pneu, panela…"></label>
       <label>Código do depósito <select name="amCod"><option value="">escolha</option>${DEP.map(k =>
@@ -180,7 +180,7 @@ export function telaFicha(ctx, modo, id) {
         <label>Nº pupa <input name="amPupas" type="number" min="0" inputmode="numeric" value="${f.pupas}"></label></div>
       ${lin('Agente:', f.agente)}${lin('Data:', br(f.data))}
       <label>Observações <input name="amObs" value="${esc(f.obs)}"></label>
-      <button type="button" class="prim" id="amSalvar">Salvar amostra</button>
+      <button type="button" class="prim" id="amSalvar">Salvar coleta</button>
       <button type="button" id="amCancelar">${nova ? 'Cancelar' : 'Voltar'}</button>`;
     $('#amFicha').hidden = false;
     $('#amFicha').scrollTop = 0;
@@ -314,7 +314,7 @@ export function telaFicha(ctx, modo, id) {
     } else if (b.id === 'mesmo') {
       ir(`#visita/${hojeAqui()[0].id}`);
     } else if (b.id === 'amMais') abrirAmostra(proxAm(), true);
-    else if (b.id === 'amMenos' && v.amostras.length && confirm(`Remover a amostra ${v.amostras.at(-1)}?`)) {
+    else if (b.id === 'amMenos' && v.amostras.length && confirm(`Remover a coleta ${v.amostras.at(-1)}?`)) {
       const num = v.amostras.pop();
       if (v.amostraInfo) delete v.amostraInfo[num];
       amostras();

@@ -85,8 +85,8 @@ test('resumo do endereço: visitas por dia, coletas, médias, complementos e cas
   const vs = [{ data: '2026-12-01', amostras: [1, 2], limpeza: 4, seguranca: 5, moradores: 3 },
     { data: '2026-12-01', seq: '3', amostras: [], limpeza: 2 },
     { data: '2026-12-05', compl: '2', amostras: [7], seguranca: 2 }];
-  assert.deepEqual(resumoEndereco(vs), { visitas: 2, coletas: 2, amostras: 3, limpeza: 3, seguranca: 3.5, moradores: 3, complementos: 2, casas: 3 });
-  assert.deepEqual(resumoEndereco([]), { visitas: 0, coletas: 0, amostras: 0, limpeza: null, seguranca: null, moradores: null, complementos: 0, casas: 0 });
+  assert.deepEqual(resumoEndereco(vs), { visitas: 2, coletas: 3, limpeza: 3, seguranca: 3.5, moradores: 3, complementos: 2, casas: 3 });
+  assert.deepEqual(resumoEndereco([]), { visitas: 0, coletas: 0, limpeza: null, seguranca: null, moradores: null, complementos: 0, casas: 0 });
 });
 
 test('mesmo endereço no mesmo dia: próxima sequência e complemento entre as visitas de hoje', async () => {

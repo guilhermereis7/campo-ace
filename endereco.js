@@ -19,7 +19,7 @@ export function telaEndereco(ctx, id) {
       <a href="${esc(linkGoogle(im.rua, im.numero, S.bairros?.[im.bairroId] || S.bairro))}" target="_blank" rel="noopener">Ver no Google Maps</a></p>
     <label>Tipo do imóvel <select id="tipo">${TIPOS.map(t => `<option value="${t}" ${t === im.tipo ? 'selected' : ''}>${t} — ${TIPO_NOME[t]}</option>`).join('')}</select></label>
     <div class="card resumo">
-      <p>Visitado <b>${r.visitas}</b> ${r.visitas === 1 ? 'vez' : 'vezes'} · <b>${r.coletas}</b> ${r.coletas === 1 ? 'coleta' : 'coletas'} (${r.amostras} ${r.amostras === 1 ? 'amostra' : 'amostras'})${
+      <p>Visitado <b>${r.visitas}</b> ${r.visitas === 1 ? 'vez' : 'vezes'} · <b>${r.coletas}</b> ${r.coletas === 1 ? 'coleta' : 'coletas'}${
         r.complementos ? ` · <b>${r.complementos}</b> complemento(s)` : ''}${r.casas ? ` · condomínio com <b>${r.casas}</b> casa(s)` : ''}</p>
       <p>Limpeza ${nota('limpeza')} · Segurança ${nota('seguranca')} · Moradores ${nota('moradores')}</p>
       <p>Marcadores: ${flags.length ? flags.map(esc).join(' · ') : 'nenhum'}</p>
@@ -29,7 +29,7 @@ export function telaEndereco(ctx, id) {
     <ul class="lista visitas">${vs.map(v => `<li><a href="#visita/${esc(v.id)}">${br(v.data)}
       <span class="pend ${esc(v.situacao)}">${esc(v.situacao)}</span> ${esc(SIT_NOME[v.situacao] || '')}${
       v.seq ? ` · Seq ${esc(v.seq)}` : ''}${v.compl ? ` · Compl ${esc(v.compl)}` : ''}${
-      v.amostras?.length ? ` · <span class="amostra" title="amostras coletadas">🧪 ${v.amostras.length}</span>` : ''}${
+      v.amostras?.length ? ` · <span class="amostra" title="coletas">🧪 ${v.amostras.length}</span>` : ''}${
       v.deOutro ? ' · <i>colega</i>' : ''}</a></li>`).join('') || '<li class="nota">Nenhuma visita ainda.</li>'}</ul>`;
   view.querySelector('#tipo').addEventListener('change', async e => {
     const t = e.target.value;
