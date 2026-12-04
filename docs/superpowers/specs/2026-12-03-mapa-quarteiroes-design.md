@@ -128,16 +128,16 @@ Para colegas: o agente envia o croqui do bairro dele e o builder prepara o arqui
 - Filtro de período: 30 dias, 3 meses, 6 meses, 1 ano, dia específico; usado em vários lugares.
 - Caminho B com ferramenta de A. Croqui de Rondônia como base.
 
-## 11. Chamadas do Claude (a conferir)
+## 11. Chamadas do Claude — conferidas por Guilherme em 2026-12-03
 
-- Nota **Moradores** (apareceu no esboço) = como os moradores recebem o agente, 1–5, guardada no imóvel.
-- Limpeza é da visita; a cor do imóvel usa a visita mais recente dentro do período do filtro.
-- Segurança e moradores são do imóvel (atualizáveis em qualquer visita).
-- Seq/compl: o app pergunta e numera sozinho.
-- Qtde. de tubitos = nº de amostras do imóvel na visita.
-- Depois de salvar, volta à lista do mesmo quarteirão.
-- Fórmula do tempo estimado e das visitas prováveis (seção 6).
-- "Imóveis trabalhados por tipo" no verso conta só imóveis sem pendência (herdado da v1, ainda não conferido com a folha).
+- Nota **Moradores** = como os moradores recebem o agente, 1–5, guardada no imóvel. ✔
+- Limpeza é da visita. A cor do imóvel tem **dois modos, à escolha no mapa**: visita mais recente no período, ou **média** de todas as visitas no período (correção de Guilherme). ✔
+- Segurança e moradores são do imóvel (atualizáveis em qualquer visita). ✔
+- Seq/compl: o app pergunta "Sequência ou complemento?" e numera sozinho. ✔
+- Qtde. de tubitos = nº de amostras do imóvel na visita. ✔
+- Depois de salvar, volta à lista do mesmo quarteirão. ✔
+- Tempo estimado = tempo médio por imóvel (hora de cada visita salva), ajustado pelo histórico de fechados/recusas de cada imóvel (seção 6). ✔
+- **"Imóveis trabalhados por tipo" no verso conta todos os imóveis, inclusive fechados e recusados** (correção de Guilherme; a v1 conta errado e deve ser corrigida já na primeira entrega). ✔
 - Dados da v1 já gravados no celular são convertidos (cada linha vira imóvel + visita), sem perder nada. Linhas com o mesmo endereço viram o mesmo imóvel. Quarteirões da v1 que não casarem com um contorno do pacote ficam como "quarteirão sem contorno" até serem desenhados ou ligados.
 - **Importar arquivo do bairro mescla, nunca substitui**: imóveis, visitas e notas já no celular são mantidos; um pacote corrigido (contornos melhores, Q37 dividido) atualiza só o mapa. Para isso, quarteirões, imóveis e visitas têm identificador estável. A restauração de backup completo (substituir tudo) continua existindo como opção separada e confirmada.
 - Todo registro guarda o bairro a que pertence; o app mostra um bairro por vez. Trocar entre bairros no mesmo celular fica para depois, sem mudar os dados.
