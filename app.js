@@ -246,7 +246,7 @@ function verso(t, concl, titulo) {
 }
 
 // Visitas de um dia em ordem de registro, já como linhas da folha.
-const visitasDoDia = data => Object.values(S.visitas).filter(v => v.data === data).sort((a, b) => a.criado - b.criado);
+const visitasDoDia = data => Object.values(S.visitas).filter(v => v.data === data && !v.deOutro).sort((a, b) => a.criado - b.criado);
 const linhaDe = v => {
   const im = S.imoveis[v.imovelId] || { rua: '?', numero: '', seq: '', compl: '', tipo: '' };
   return linhaDaVisita(v, im, S.quarteiroes[im.quarteiraoId]);
@@ -263,11 +263,14 @@ async function telaHoje() {
   const vs = visitasDoDia(diaSel);
   const qsHoje = [...new Set(vs.map(v => S.imoveis[v.imovelId]?.quarteiraoId).filter(Boolean))]
     .map(id => S.quarteiroes[id]).filter(Boolean).sort((x, y) => ordemQuart(x.num, y.num));
-  const disp = S.bairro ? [] : await fetch('bairros/index.json').then(r => r.json()).catch(() => []);
+  // bairro vindo só da v1 não tem contornos: continua oferecendo o arquivo do bairro
+  const semMapa = !Object.values(S.quarteiroes).some(q => q.bairroId === S.bairro?.id && q.contorno);
+  const disp = !semMapa ? [] : await fetch('bairros/index.json').then(r => r.json()).catch(() => []);
   view.innerHTML = `
     ${backupAtrasado() ? `<p class="aviso">Último backup: ${S.cfg.ultimoBackup ? br(S.cfg.ultimoBackup) : 'nunca'}. <a href="#dados">Fazer backup</a></p>` : ''}
-    ${S.bairro ? `<p class="card cab"><b>${esc(S.bairro.nome)}</b> · localidade ${esc(S.bairro.codigo)}</p>` : `
-      <p class="card aviso">Nenhum bairro neste celular.</p>
+    ${S.bairro ? `<p class="card cab"><b>${esc(S.bairro.nome)}</b> · localidade ${esc(S.bairro.codigo)}</p>` : ''}
+    ${!semMapa ? '' : `
+      <p class="card aviso">${S.bairro ? 'O mapa do bairro ainda não está neste celular.' : 'Nenhum bairro neste celular.'}</p>
       ${disp.map(x => `<button class="prim grande" data-bairro="${esc(x.arquivo)}">Carregar ${esc(x.nome)} (${esc(x.codigo)})</button>`).join('')}
       <label class="btn grande" for="impb">Importar arquivo do bairro</label>
       <input type="file" id="impb" accept=".json,application/json" hidden>`}

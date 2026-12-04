@@ -71,3 +71,17 @@ test('backup de colega soma imóveis e visitas por id', () => {
 test('arquivo estranho é recusado', () => {
   assert.throws(() => mesclarArquivo(vazio, { app: 'outro' }), /não é um arquivo do Campo ACE/);
 });
+
+test('migrarV1 mantém linha não inspecionada da v1 como não inspecionada', () => {
+  const r = migrarV1({ linhas: [{ id: 'n', criado: 1, data: '2026-12-03', quarteirao: '12', logradouro: 'Rua X', numero: '5', tipo: 'TB', hora: 'M', pend: '', dep: {}, insp: false }], dias, quarts: [], cfg: {} });
+  assert.equal(r.visitas[0].insp, false);
+});
+
+test('visitas novas de backup de colega ficam marcadas deOutro; as minhas não', () => {
+  const minha = { id: 'm', data: '2026-12-03' };
+  const r = mesclarArquivo({ ...vazio, visitas: [minha] }, { app: 'campo-ace', tipo: 'backup', versao: 2, ...vazio,
+    visitas: [{ id: 'c', data: '2026-12-03' }, { id: 'm', data: '2026-12-03', deOutro: true }] });
+  const por = Object.fromEntries(r.visitas.map(v => [v.id, v]));
+  assert.equal(por.c.deOutro, true);
+  assert.ok(!por.m.deOutro);
+});

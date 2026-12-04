@@ -31,3 +31,8 @@ test('fechado/recusado não grava imóvel sem rua ou nº', () => {
   assert.equal(validarImovel({ rua: 'Rua X', numero: 'S/N', tipo: '' }), 'Escolha o tipo do imóvel');
   assert.equal(validarImovel({ rua: 'Rua X', numero: 'S/N', tipo: 'TB' }), null);
 });
+
+test('linha da folha respeita visita migrada da v1 sem inspeção', () => {
+  const l = linhaDaVisita({ situacao: 'I', insp: false, hora: 'M', dep: {}, amostras: [] }, { rua: 'Rua X', numero: '5', tipo: 'TB' }, { num: '12' });
+  assert.equal(l.insp, false);
+});

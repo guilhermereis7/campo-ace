@@ -133,7 +133,7 @@ export function telaFicha(ctx, modo, id) {
   const el = form.elements;
   const $ = s => form.querySelector(s);
   const scTxt = () => { $('#sc').textContent = [im.seq && `Sequência ${im.seq}`, im.compl && `Complemento ${im.compl}`].filter(Boolean).join(' · '); };
-  const proxAm = () => Math.max(proximaAmostra(S.cfg.proxAmostra, Object.values(S.visitas)), ...v.amostras.map(a => a + 1));
+  const proxAm = () => Math.max(proximaAmostra(S.cfg.proxAmostra, Object.values(S.visitas).filter(x => !x.deOutro)), ...v.amostras.map(a => a + 1));
   const amostras = () => {
     const f = faixaAmostras(v.amostras);
     $('#amQt').textContent = f.tubitos;
@@ -178,10 +178,13 @@ export function telaFicha(ctx, modo, id) {
     v.achado = el.achado.value.trim();
   };
 
-  async function gravar(sit) {
+  let salvando = false; // toque duplo grava uma vez só
+  const gravar = async sit => { if (salvando) return; salvando = true; try { await gravarJa(sit); } finally { salvando = false; } };
+  async function gravarJa(sit) {
     ler();
     const erro = validarImovel(im);
     if (erro) { $('#cad').hidden = false; toast(erro); return; }
+    if (modo === 'novo' && !im.seq && !im.compl) checarDup(); // o change do nº pode não ter disparado (toque direto no botão)
     if (dupPendente) { toast('Escolha: Sequência, Complemento ou É o mesmo imóvel'); return; }
     const novo = !im.id;
     if (novo) {

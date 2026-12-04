@@ -96,7 +96,7 @@ def test_projecao_ida_e_volta():
 ```
 - [ ] **Step 2:** `python -m venv tools/croqui/.venv`, `tools/croqui/.venv/Scripts/python -m pip install -r tools/croqui/requirements.txt`, `tools/croqui/.venv/Scripts/python -m pytest tools/croqui -q` → FAIL (import).
 - [ ] **Step 3:** Implementar as funções acima.
-- [ ] **Step 4:** pytest → PASS. Rodar `ler_rotulos` no PDF real (`C:/Users/groli/Downloads/RONDÔNIA_2023 RG.pdf`): esperado 72 rótulos, 2 com `imoveis=None`, soma dos demais 5380.
+- [ ] **Step 4:** pytest → PASS. Rodar `ler_rotulos` no PDF real (`tools/croqui/RONDÔNIA_2023 RG.pdf`): esperado 72 rótulos, 2 com `imoveis=None`, soma dos demais 5380.
 - [ ] **Step 5:** Commit `feat(croqui): rótulos e georreferência do croqui`.
 
 ### Task 3: Script do croqui — contornos, ruas e arquivo do Rondônia
@@ -145,7 +145,7 @@ def test_cruzamento():
 ```
 - [ ] **Step 2:** pytest → FAIL. **Step 3:** implementar.
 - [ ] **Step 4:** pytest → PASS.
-- [ ] **Step 5: Configurar o Rondônia.** `rondonia.json` = `{ "pdf": "C:/Users/groli/Downloads/RONDÔNIA_2023 RG.pdf", "saida": "bairros/rondonia-00034.json", "bairro": {…constantes globais…}, "bbox": [s, w, n, e], "controle": [{"nome": "Guia Lopes × Mato Grosso", "pdf": [x, y], "latlng": [lat, lng]}, …] }`. Bbox: área do bairro com folga de ~300 m (achar pelo nome das ruas no OSM). Controle: **≥ 6 cruzamentos espalhados** pelo croqui (norte, sul, leste, oeste, centro). `latlng` via `cruzamento()`; `pdf` lido na página renderizada a 200 dpi (pt = px × 0,36).
+- [ ] **Step 5: Configurar o Rondônia.** `rondonia.json` = `{ "pdf": "tools/croqui/RONDÔNIA_2023 RG.pdf", "saida": "bairros/rondonia-00034.json", "bairro": {…constantes globais…}, "bbox": [s, w, n, e], "controle": [{"nome": "Guia Lopes × Mato Grosso", "pdf": [x, y], "latlng": [lat, lng]}, …] }`. Bbox: área do bairro com folga de ~300 m (achar pelo nome das ruas no OSM). Controle: **≥ 6 cruzamentos espalhados** pelo croqui (norte, sul, leste, oeste, centro). `latlng` via `cruzamento()`; `pdf` lido na página renderizada a 200 dpi (pt = px × 0,36).
 - [ ] **Step 6:** Rodar a CLI. Aceite: maior resíduo ≤ 40 m; ≥ 60 dos 72 quarteirões com contorno; abrir `out/preview.html` e conferir visualmente que os números caem nos quarteirões certos. Listar no commit os quarteirões sem contorno ou visivelmente errados (vão para a ferramenta de ajuste do Plano 2).
 - [ ] **Step 7:** Commit `feat(croqui): arquivo do bairro Rondônia gerado do croqui`.
 

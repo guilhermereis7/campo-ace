@@ -27,7 +27,7 @@ export function linhaDaVisita(v, im, q) {
   if (v.situacao !== 'I') return { ...base, pend: v.situacao, insp: false, dep: {}, amIni: '', amFim: '', tubitos: 0,
     elim: 0, mecQtde: 0, larvQtde: 0, larvGramas: 0 };
   const f = faixaAmostras(v.amostras || []);
-  return { ...base, pend: '', insp: true, dep: v.dep || {}, amIni: f.ini, amFim: f.fim, tubitos: f.tubitos, elim: n(v.elim),
+  return { ...base, pend: '', insp: v.insp !== false, dep: v.dep || {}, amIni: f.ini, amFim: f.fim, tubitos: f.tubitos, elim: n(v.elim),
     mecQtde: v.mec ? n(v.mecQtde) : 0, larvQtde: v.larv ? n(v.larvQtde) : 0, larvGramas: v.larv ? n(v.larvGramas) : 0 };
 }
 

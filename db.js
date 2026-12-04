@@ -21,7 +21,8 @@ export const abrir = () => new Promise((ok, err) => {
 
 const tx = (stores, mode, fn) => new Promise((ok, err) => {
   const t = db.transaction(stores, mode);
-  const req = fn(t);
+  let req;
+  try { req = fn(t); } catch (e) { t.abort(); return err(e); } // sem abort, o que já foi limpo seria gravado
   t.oncomplete = () => ok(req?.result);
   t.onerror = t.onabort = () => err(t.error);
 });

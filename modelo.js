@@ -55,7 +55,7 @@ export function migrarV1({ linhas = [], dias = [], quarts = [], cfg = {} }) {
     const ini = n(l.amIni), fim = n(l.amFim);
     const mec = n(l.mecQtde) > 0, larv = n(l.larvQtde) > 0;
     visitas.push({ id: 'v1-' + l.id, bairroId: bid, imovelId: im.id, data: l.data, criado: l.criado, agente: cfg.agente || '',
-      atividade: diaDe[l.data]?.atividade || '', hora: l.hora, situacao: l.pend || 'I', dep: l.dep || {},
+      atividade: diaDe[l.data]?.atividade || '', hora: l.hora, situacao: l.pend || 'I', insp: !l.pend && l.insp !== false, dep: l.dep || {},
       amostras: ini && fim >= ini ? Array.from({ length: fim - ini + 1 }, (_, i) => ini + i) : [],
       elim: n(l.elim), tratado: mec || larv, mec, mecQtde: n(l.mecQtde), larv, larvQtde: n(l.larvQtde),
       larvGramas: n(l.larvGramas), limpeza: null, achado: '' });
@@ -89,7 +89,9 @@ export function mesclarArquivo(estado, arquivo) {
   if (arquivo.tipo === 'backup' && arquivo.versao === 2) {
     return { bairros: upsert(estado.bairros, arquivo.bairros),
       quarteiroes: upsert(estado.quarteiroes, arquivo.quarteiroes, 'id', juntarQuart),
-      imoveis: upsert(estado.imoveis, arquivo.imoveis), visitas: upsert(estado.visitas, arquivo.visitas),
+      imoveis: upsert(estado.imoveis, arquivo.imoveis),
+      // visita que só existe no arquivo é de outro agente: fica fora da minha folha e da numeração das amostras
+      visitas: upsert(estado.visitas, (arquivo.visitas || []).map(v => ({ ...v, deOutro: true })), 'id', (a, b) => ({ ...a, ...b, deOutro: a.deOutro })),
       situacoes: upsert(estado.situacoes, arquivo.situacoes, 'key') };
   }
   throw erro();
