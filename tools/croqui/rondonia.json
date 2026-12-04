@@ -1,0 +1,17 @@
+{
+  "pdf": "tools/croqui/RONDÔNIA_2023 RG.pdf",
+  "saida": "bairros/rondonia-00034.json",
+  "cache": "tools/croqui/cache/osm-rondonia.json",
+  "bairro": {"nome": "Rondônia", "codigo": "00034", "estrato": "6", "municipio": "Novo Hamburgo", "codMun": "13409"},
+  "dist_max": 30,
+  "bbox": [-29.7215, -51.1336, -29.6915, -51.1062],
+  "controle": [
+    {"a": "Rua Ipiranga", "b": "Rua Carlos Dienstbach", "pdf": [379, 201]},
+    {"a": "Avenida Coronel Travassos", "b": "Rua Doutor Karl Wilhelm Schinke", "pdf": [175, 379]},
+    {"a": "Rua Carlos Lanzer", "b": "Rua Coronel Jacob Kroeff Filho", "pdf": [126, 487]},
+    {"a": "Rua Roca Sales", "b": "Avenida Pedro Adams Filho", "pdf": [33, 662]},
+    {"a": "Rua Arthur Haas", "b": "Rua Coronel Jacob Kroeff Filho", "pdf": [332, 565]},
+    {"a": "Rua Taquara", "b": "Rua Minas Gerais", "pdf": [484.3, 481.7]},
+    {"a": "Rua Guilherme Grovermann", "b": "Rua Doutor João Daniel Hillebrandt", "pdf": [370, 450.6]}
+  ]
+}

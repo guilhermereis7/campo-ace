@@ -21,3 +21,34 @@ def test_projecao_ida_e_volta():
     p = Projecao(-29.7, -51.13)
     lat, lng = p.ll(*p.m(-29.71, -51.12))
     assert abs(lat + 29.71) < 1e-9 and abs(lng + 51.12) < 1e-9
+
+
+from shapely.geometry import box
+from croqui import atribuir, ruas_do_quarteirao, cruzamento
+
+
+def test_atribuir_une_faces_ao_rotulo_mais_proximo():
+    a, b, longe = box(0, 0, 100, 100), box(100, 0, 200, 100), box(2000, 0, 2100, 100)
+    r = atribuir([a, b, longe], [{"num": "37", "x": 50, "y": 50}])
+    assert set(r) == {"37"} and abs(r["37"].area - 20000) < 1
+
+
+def test_face_com_dois_rotulos_e_dividida():
+    r = atribuir([box(0, 0, 200, 100)], [{"num": "9", "x": 50, "y": 50}, {"num": "10", "x": 150, "y": 50}])
+    assert set(r) == {"9", "10"}
+    assert abs(r["9"].area - 10000) < 1 and abs(r["10"].area - 10000) < 1
+
+
+def test_ruas_do_quarteirao():
+    p = Projecao(-29.7, -51.13)
+    q = box(0, 0, 100, 100)
+    ruas = [{"nome": "Perto", "coords": [p.ll(-10, -5), p.ll(110, -5)]},
+            {"nome": "Longe", "coords": [p.ll(-10, 300), p.ll(110, 300)]}]
+    assert ruas_do_quarteirao(q, ruas, p) == ["Perto"]
+
+
+def test_cruzamento():
+    p = Projecao(-29.7, -51.13)
+    ruas = [{"nome": "A", "coords": [p.ll(0, -50), p.ll(0, 50)]}, {"nome": "B", "coords": [p.ll(-50, 0), p.ll(50, 0)]}]
+    lat, lng = cruzamento(ruas, "A", "B", p)
+    assert abs(lat + 29.7) < 1e-6 and abs(lng + 51.13) < 1e-6

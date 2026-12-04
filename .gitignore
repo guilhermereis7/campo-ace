@@ -5,3 +5,4 @@ node_modules/
 tools/croqui/out/
 __pycache__/
 .pytest_cache/
+tools/croqui/*.pdf

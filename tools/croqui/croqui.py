@@ -59,3 +59,147 @@ def ajustar_afim(pares):
 def aplicar_afim(A, x, y):
     lat, lng = A @ np.array([x, y, 1.0])
     return float(lat), float(lng)
+
+
+# ---------- ruas do OSM, contornos e arquivo do bairro ----------
+
+def baixar_ruas(bbox, cache):
+    """Ruas com nome do OSM na caixa (s, w, n, e). Consulta o Overpass uma vez e guarda em `cache`."""
+    import json, os, urllib.parse, urllib.request
+    if not os.path.exists(cache):
+        s, w, n, e = bbox
+        q = f'[out:json][timeout:60];way["highway"]["name"]({s},{w},{n},{e});out geom;'
+        for url in ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"):
+            req = urllib.request.Request(url, data=urllib.parse.urlencode({"data": q}).encode(),
+                                         headers={"User-Agent": "campo-ace-croqui/1.0"})
+            try:
+                with urllib.request.urlopen(req, timeout=90) as r:
+                    dados = json.load(r)
+                break
+            except Exception as erro:  # servidor público instável: tenta o espelho
+                print("Overpass falhou em", url, erro)
+        else:
+            raise SystemExit("Overpass indisponível; tente mais tarde")
+        os.makedirs(os.path.dirname(cache), exist_ok=True)
+        with open(cache, "w", encoding="utf-8") as f:
+            json.dump(dados, f, ensure_ascii=False)
+    with open(cache, encoding="utf-8") as f:
+        dados = json.load(f)
+    return [{"nome": el["tags"]["name"], "coords": [(g["lat"], g["lon"]) for g in el["geometry"]]}
+            for el in dados["elements"] if el.get("type") == "way" and "geometry" in el]
+
+
+def _linha(rua, proj):
+    from shapely.geometry import LineString
+    return LineString([proj.m(lat, lng) for lat, lng in rua["coords"]])
+
+
+def cruzamento(ruas, nome_a, nome_b, proj):
+    from shapely.ops import unary_union
+    a = unary_union([_linha(r, proj) for r in ruas if r["nome"] == nome_a])
+    b = unary_union([_linha(r, proj) for r in ruas if r["nome"] == nome_b])
+    pt = a.intersection(b)
+    if pt.is_empty:
+        raise ValueError(f"{nome_a} e {nome_b} não se cruzam")
+    c = pt.centroid
+    return proj.ll(c.x, c.y)
+
+
+def faces(ruas, proj):
+    from shapely.ops import polygonize, unary_union
+    return list(polygonize(unary_union([_linha(r, proj) for r in ruas])))
+
+
+def atribuir(faces_m, rotulos_m, dist_max=250):
+    """Cada face vai para o rótulo mais próximo (0 se dentro), até dist_max metros; une as faces de cada rótulo.
+    Face com 2+ rótulos dentro (rua sem nome no OSM) é dividida entre eles por Voronoi."""
+    from shapely.geometry import MultiPoint, Point
+    from shapely.ops import unary_union, voronoi_diagram
+    grupos = {}
+    pts = [(r["num"], Point(r["x"], r["y"])) for r in rotulos_m]
+    for f in faces_m:
+        dentro = [(n, p) for n, p in pts if f.contains(p)]
+        if len(dentro) > 1:
+            for cel in voronoi_diagram(MultiPoint([p for _, p in dentro]), envelope=f).geoms:
+                n = next(n for n, p in dentro if cel.contains(p))
+                grupos.setdefault(n, []).append(cel.intersection(f))
+            continue
+        num, d = min(((n, f.distance(p)) for n, p in pts), key=lambda t: t[1])
+        if d <= dist_max:
+            grupos.setdefault(num, []).append(f)
+    return {n: unary_union(fs) for n, fs in grupos.items()}
+
+
+def ruas_do_quarteirao(poligono, ruas, proj, tol=20):
+    borda = poligono.boundary
+    return sorted({r["nome"] for r in ruas if _linha(r, proj).distance(borda) <= tol})
+
+
+def _contorno_latlng(pol, proj):
+    if pol.geom_type != "Polygon":
+        pol = max(pol.geoms, key=lambda g: g.area)  # shortcut: multipolígono vira a maior parte; ajuste no app (Plano 2)
+    pol = pol.simplify(2)
+    return [[round(v, 6) for v in proj.ll(x, y)] for x, y in list(pol.exterior.coords)[:-1]]
+
+
+def gerar(config_path):
+    import datetime, json, os
+    raiz = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(config_path))))
+    with open(config_path, encoding="utf-8") as f:
+        cfg = json.load(f)
+    b = cfg["bairro"]
+    bid = "b" + b["codigo"]
+    ruas = baixar_ruas(cfg["bbox"], os.path.join(raiz, cfg["cache"]))
+    s, w, n, e = cfg["bbox"]
+    proj = Projecao((s + n) / 2, (w + e) / 2)
+    pares = []
+    for c in cfg["controle"]:
+        latlng = cruzamento(ruas, c["a"], c["b"], proj)
+        pares.append((tuple(c["pdf"]), latlng))
+    A, res = ajustar_afim(pares)
+    rotulos = ler_rotulos(os.path.join(raiz, cfg["pdf"]))  # o PDF fica fora do git (.gitignore)
+    rot_m = [{**r, **dict(zip("xy", proj.m(*aplicar_afim(A, r["x"], r["y"]))))} for r in rotulos]
+    contornos = atribuir(faces(ruas, proj), rot_m, cfg.get("dist_max", 250))
+    qs = []
+    for r in rotulos:
+        pol = contornos.get(r["num"])
+        qs.append({"id": f"{bid}-q{r['num']}", "bairroId": bid, "num": r["num"], "imoveisCroqui": r["imoveis"],
+                   "contorno": _contorno_latlng(pol, proj) if pol is not None else None,
+                   "ruas": ruas_do_quarteirao(pol, ruas, proj) if pol is not None else []})
+    qs.sort(key=lambda q: [int(p) for p in q["num"].split("_")])
+    pacote = {"app": "campo-ace", "tipo": "bairro", "versao": 1,
+              "gerado": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+              "bairro": {"id": bid, **b}, "quarteiroes": qs}
+    saida = os.path.join(raiz, cfg["saida"])
+    os.makedirs(os.path.dirname(saida), exist_ok=True)
+    with open(saida, "w", encoding="utf-8") as f:
+        json.dump(pacote, f, ensure_ascii=False, separators=(",", ":"))
+    _preview(pacote, rot_m, proj, os.path.join(raiz, "tools/croqui/out/preview.html"))
+    sem = [q["num"] for q in qs if not q["contorno"]]
+    print("resíduos (m):", ", ".join(f"{c['a']}×{c['b']}: {r:.0f}" for c, r in zip(cfg["controle"], res)))
+    print(f"quarteirões: {len(qs)} · com contorno: {len(qs) - len(sem)} · sem contorno: {sem}")
+    return pacote
+
+
+def _preview(pacote, rot_m, proj, caminho):
+    import json, os
+    os.makedirs(os.path.dirname(caminho), exist_ok=True)
+    pontos = [{"num": r["num"], "ll": proj.ll(r["x"], r["y"])} for r in rot_m]
+    html = f"""<!DOCTYPE html><meta charset="utf-8"><title>Prévia {pacote['bairro']['nome']}</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>html,body,#m{{height:100%;margin:0}} .n{{font:bold 13px sans-serif;color:#000;background:#ff0a;border:0;box-shadow:none}}</style>
+<div id="m"></div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>
+const P={json.dumps(pacote, ensure_ascii=False)}, R={json.dumps(pontos)};
+const m=L.map('m'); L.tileLayer('https://tile.openstreetmap.org/{{z}}/{{x}}/{{y}}.png',{{maxZoom:19}}).addTo(m);
+const g=L.featureGroup().addTo(m);
+for(const q of P.quarteiroes) if(q.contorno) L.polygon(q.contorno,{{color:'#c00',weight:2,fillOpacity:.08}}).bindTooltip(q.num+' / '+(q.imoveisCroqui??'?')+'<br>'+q.ruas.join(', ')).addTo(g);
+for(const r of R) L.marker(r.ll,{{icon:L.divIcon({{className:'n',html:r.num,iconSize:null}})}}).addTo(g);
+m.fitBounds(g.getBounds());
+</script>"""
+    with open(caminho, "w", encoding="utf-8") as f:
+        f.write(html)
+
+
+if __name__ == "__main__":
+    import sys
+    gerar(sys.argv[1])
