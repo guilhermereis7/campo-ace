@@ -167,7 +167,7 @@ function popupQuarteirao(q, ims) {
   const tempo = r.minutos == null ? '<i>disponível depois da primeira conclusão</i>'
     : r.minutos >= 60 ? `${Math.floor(r.minutos / 60)} h ${r.minutos % 60} min` : `${r.minutos} min`;
   return `<div class="pop"><div class="qgrande">Q${esc(q.num)}</div>
-    <p>Croqui: <b>${esc(q.imoveisCroqui ?? '?')}</b> imóveis · Cadastrados: <b>${r.total}</b></p>
+    <p><b>${esc(q.imoveisCroqui ?? "?")}</b> imóveis · Cadastrados: <b>${r.total}</b></p>
     <ul>${Object.entries(r.porTipo).sort((a, b) => b[1] - a[1]).map(([t, k]) => `<li title="${esc(TIPO_NOME[t] || '')}">${esc(t)}: ${k}</li>`).join('')}</ul>
     <p>Tempo estimado: ${tempo}</p><ul>${notasTxt(r)}</ul>
     <p>Dificuldade: ${esc(q.dificuldade || 'não informada')}</p></div>`;
